@@ -44,6 +44,7 @@ model Product {
   comparePrice Decimal?      @db.Decimal(10, 2)
   sku          String?       @unique
   stock        Int           @default(0)
+  isUnlimited  Boolean       @default(false)
   soldCount    Int           @default(0)
   status       ProductStatus @default(DRAFT)
   imageUrl     String?       @db.Text

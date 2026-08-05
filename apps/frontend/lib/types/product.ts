@@ -25,6 +25,7 @@ export interface Product {
   comparePrice?: string | number | null;
   sku?: string | null;
   stock: number;
+  isUnlimited?: boolean;
   soldCount: number;
   status: ProductStatus;
   imageUrl?: string | null;
@@ -59,6 +60,7 @@ export interface CreateProductDto {
   comparePrice?: number;
   sku?: string;
   stock?: number;
+  isUnlimited?: boolean;
   status?: ProductStatus;
   imageUrl?: string;
   images?: string[];

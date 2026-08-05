@@ -60,7 +60,7 @@ export default function BestSellingTable() {
 
             {!isLoading &&
               products.map((p) => {
-                const inStock = p.stock > 0;
+                const inStock = p.isUnlimited || p.stock > 0;
                 return (
                   <tr
                     key={p.id}

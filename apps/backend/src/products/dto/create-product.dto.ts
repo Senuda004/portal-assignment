@@ -46,6 +46,11 @@ export class CreateProductDto {
   @Type(() => Number)
   stock?: number;
 
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  isUnlimited?: boolean;
+
   @ApiPropertyOptional({ enum: ProductStatus, example: ProductStatus.PUBLISHED })
   @IsOptional()
   @IsEnum(ProductStatus)

@@ -254,7 +254,17 @@ export default function ProductListPage() {
                     <td className="px-4 py-4 text-[13px] font-medium text-[#0f172a]">
                       {formatCurrency(p.price)}
                     </td>
-                    <td className="px-4 py-4 text-[13px] text-[#6a717f]">{p.stock}</td>
+                    <td className="px-4 py-4 text-[13px]">
+                      {p.isUnlimited ? (
+                        <span className="inline-flex items-center text-[12px] font-semibold text-[#023337] bg-[#e9f9e6] px-2.5 py-0.5 rounded-full">
+                          Unlimited
+                        </span>
+                      ) : (
+                        <span className={p.stock === 0 ? "text-red-500 font-medium" : "text-[#6a717f]"}>
+                          {p.stock}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-4 text-[13px] text-[#6a717f]">{p.soldCount}</td>
                     <td className="px-4 py-4">
                       <span

@@ -150,7 +150,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
 
   // Other form state
   const [unlimited, setUnlimited] = useState(
-    existingProduct ? existingProduct.stock === 0 : false
+    existingProduct ? existingProduct.isUnlimited ?? (existingProduct.stock === 0) : false
   );
   const [taxIncluded, setTaxIncluded] = useState(
     existingProduct?.taxIncluded ?? true
@@ -334,6 +334,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
         comparePrice: comparePriceVal,
         sku: data.sku?.trim() || undefined,
         stock: unlimited ? 0 : Number(data.stock ?? 0),
+        isUnlimited: unlimited,
         stockStatus: data.stockStatus,
         taxIncluded,
         featured,
