@@ -94,7 +94,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
   const [isDragging, setIsDragging] = useState(false);
 
   // Other UI state
-  const [unlimited, setUnlimited] = useState(existingProduct?.stock === 0 ?? false);
+  const [unlimited, setUnlimited] = useState(existingProduct ? existingProduct.stock === 0 : false);
   const [taxIncluded, setTaxIncluded] = useState(true);
   const [featured, setFeatured] = useState(true);
   const [selectedColor, setSelectedColor] = useState(0);
