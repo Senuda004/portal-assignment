@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCategories } from "@/lib/api/categories";
 import { createProduct, updateProduct } from "@/lib/api/products";
 import type { Product } from "@/lib/types/product";
 import {
   Save,
+  Plus,
   Upload,
   Loader2,
   ChevronDown,
@@ -19,48 +20,28 @@ import {
   Calendar,
   AlertCircle,
   CheckCircle2,
+  Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// ─── Validation Schema ──────────────────────────────────────────────────────────
-const schema = z
-  .object({
-    name: z.string().min(1, "Product name is required"),
-    description: z.string().optional(),
-    price: z.coerce
-      .number({ invalid_type_error: "Price must be a number" })
-      .min(0, "Price cannot be negative")
-      .default(0),
-    comparePrice: z.coerce
-      .number()
-      .min(0, "Discounted price cannot be negative")
-      .optional()
-      .or(z.literal("")),
-    sku: z.string().optional(),
-    stock: z.coerce.number().min(0, "Stock cannot be negative").optional(),
-    categoryId: z.string().optional(),
-    tags: z.string().optional(),
-    startDate: z.string().optional(),
-    endDate: z.string().optional(),
-  })
-  .refine(
-    (data) => {
-      if (data.startDate && data.endDate) {
-        return new Date(data.endDate) >= new Date(data.startDate);
-      }
-      return true;
-    },
-    {
-      message: "End date must be on or after start date",
-      path: ["endDate"],
-    }
-  );
+// ─── Helpers ───────────────────────────────────────────────────────────────────
+function getStartOfToday(): Date {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
 
-type ProductForm = z.infer<typeof schema>;
+function formatDateForInput(dateStr?: string | null): string {
+  if (!dateStr) return "";
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return "";
+    return d.toISOString().split("T")[0];
+  } catch {
+    return "";
+  }
+}
 
-const COLOR_SWATCHES = ["#86efac", "#fda4af", "#93c5fd", "#fde68a", "#1f2937"];
-
-// ─── File to Base64 Helper ─────────────────────────────────────────────────────
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -70,9 +51,77 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+// ─── Color Swatches & Tag Options ──────────────────────────────────────────────
+const COLOR_SWATCHES = [
+  { name: "Mint Green", hex: "#86efac" },
+  { name: "Rose Pink", hex: "#fda4af" },
+  { name: "Sky Blue", hex: "#93c5fd" },
+  { name: "Pale Yellow", hex: "#fde68a" },
+  { name: "Charcoal Black", hex: "#1f2937" },
+];
+
+const PREDEFINED_TAGS = [
+  "New Arrival",
+  "Best Seller",
+  "Featured",
+  "Sale",
+  "Limited Edition",
+  "Popular",
+  "Trending",
+  "Hot Deal",
+];
+
+// ─── Zod Schema with Strict Mandatory Validations ──────────────────────────────
+const schema = z
+  .object({
+    name: z.string().min(1, "Product name is required"),
+    description: z.string().min(1, "Product description is required"),
+    price: z.coerce
+      .number({ invalid_type_error: "Price must be a valid number" })
+      .positive("Product price is required and must be greater than 0"),
+    comparePrice: z.coerce
+      .number({ invalid_type_error: "Discounted price must be a number" })
+      .min(0, "Discounted price cannot be negative")
+      .optional()
+      .or(z.literal("")),
+    sku: z.string().optional(),
+    stock: z.coerce.number().min(0, "Stock quantity cannot be negative").optional(),
+    stockStatus: z.string().min(1, "Stock status is required"),
+    categoryId: z.string().min(1, "Please select a product category"),
+    tag: z.string().min(1, "Please select a product tag"),
+    startDate: z.string().min(1, "Expiration start date is required"),
+    endDate: z.string().min(1, "Expiration end date is required"),
+  })
+  .refine(
+    (data) => {
+      if (!data.startDate) return true;
+      const start = new Date(data.startDate + "T00:00:00");
+      const today = getStartOfToday();
+      return start >= today;
+    },
+    {
+      message: "Expiration start date cannot be in the past",
+      path: ["startDate"],
+    }
+  )
+  .refine(
+    (data) => {
+      if (!data.startDate || !data.endDate) return true;
+      const start = new Date(data.startDate + "T00:00:00");
+      const end = new Date(data.endDate + "T00:00:00");
+      return end >= start;
+    },
+    {
+      message: "Expiration end date must be on or after start date",
+      path: ["endDate"],
+    }
+  );
+
+type ProductForm = z.infer<typeof schema>;
+
 // ─── Component ─────────────────────────────────────────────────────────────────
 interface ProductFormProps {
-  /** When provided — edit mode. Pre-fills the form. */
+  /** When provided — edit mode. Pre-fills all existing data. */
   existingProduct?: Product;
 }
 
@@ -82,22 +131,34 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isEdit = !!existingProduct;
 
-  // Image state (base64 or URL)
-  const [imageData, setImageData] = useState<string>(existingProduct?.imageUrl ?? "");
-  const [imageInputMode, setImageInputMode] = useState<"file" | "url">("file");
-  const [imageUrlText, setImageUrlText] = useState<string>(
-    existingProduct?.imageUrl && !existingProduct.imageUrl.startsWith("data:")
-      ? existingProduct.imageUrl
-      : ""
-  );
+  // Initialize images (up to 4)
+  const initialImages: string[] = (() => {
+    if (!existingProduct) return [];
+    if (existingProduct.images && existingProduct.images.length > 0) {
+      return existingProduct.images.slice(0, 4);
+    }
+    if (existingProduct.imageUrl) {
+      return [existingProduct.imageUrl];
+    }
+    return [];
+  })();
+
+  const [images, setImages] = useState<string[]>(initialImages);
+  const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [imageError, setImageError] = useState("");
   const [isDragging, setIsDragging] = useState(false);
 
-  // Other UI state
-  const [unlimited, setUnlimited] = useState(existingProduct ? existingProduct.stock === 0 : false);
-  const [taxIncluded, setTaxIncluded] = useState(true);
-  const [featured, setFeatured] = useState(true);
-  const [selectedColor, setSelectedColor] = useState(0);
+  // Other form state
+  const [unlimited, setUnlimited] = useState(
+    existingProduct ? existingProduct.stock === 0 : false
+  );
+  const [taxIncluded, setTaxIncluded] = useState(
+    existingProduct?.taxIncluded ?? true
+  );
+  const [featured, setFeatured] = useState(existingProduct?.featured ?? false);
+  const [selectedColor, setSelectedColor] = useState<string>(
+    existingProduct?.color || COLOR_SWATCHES[0].hex
+  );
   const [submitting, setSubmitting] = useState<"PUBLISHED" | "DRAFT" | null>(null);
   const [submitError, setSubmitError] = useState("");
   const [submitSuccess, setSubmitSuccess] = useState(false);
@@ -111,6 +172,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
     register,
     handleSubmit,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<ProductForm>({
     resolver: zodResolver(schema),
@@ -124,11 +186,14 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
             : undefined,
           sku: existingProduct.sku ?? "",
           stock: existingProduct.stock,
+          stockStatus: existingProduct.stockStatus || "in_stock",
           categoryId: existingProduct.categoryId ?? "",
-          tags: existingProduct.tags?.map((t) => t.tag.name).join(", ") ?? "",
+          tag: existingProduct.tags?.[0]?.tag?.name ?? "",
+          startDate: formatDateForInput(existingProduct.startDate),
+          endDate: formatDateForInput(existingProduct.endDate),
         }
       : {
-          price: 0,
+          stockStatus: "in_stock",
           stock: 0,
         },
   });
@@ -141,29 +206,47 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
       ? (Number(watchedPrice) - Number(watchedCompare)).toFixed(2)
       : null;
 
-  // ── Image handling ──────────────────────────────────────────────────────────
-  const handleFileSelect = useCallback(async (file: File) => {
-    setImageError("");
-    if (!file.type.startsWith("image/")) {
-      setImageError("Please select a valid image file (PNG, JPG, WEBP, etc.)");
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      setImageError("File too large. Please select an image under 2MB.");
-      return;
-    }
-    try {
-      const base64 = await fileToBase64(file);
-      setImageData(base64);
-      setImageUrlText("");
-    } catch {
-      setImageError("Failed to process image. Please try another file.");
-    }
-  }, []);
+  // ── Multi-image Upload (up to 4 images) ──────────────────────────────────────
+  const handleFilesSelect = useCallback(
+    async (fileList: FileList | File[]) => {
+      setImageError("");
+      const files = Array.from(fileList);
+
+      if (images.length + files.length > 4) {
+        setImageError(`You can upload a maximum of 4 images. You already have ${images.length}.`);
+        return;
+      }
+
+      for (const file of files) {
+        if (!file.type.startsWith("image/")) {
+          setImageError("Please select valid image files (PNG, JPG, WEBP, etc.)");
+          return;
+        }
+        if (file.size > 2 * 1024 * 1024) {
+          setImageError(`"${file.name}" is too large. Each image must be under 2MB.`);
+          return;
+        }
+      }
+
+      try {
+        const base64List = await Promise.all(files.map((f) => fileToBase64(f)));
+        setImages((prev) => {
+          const updated = [...prev, ...base64List].slice(0, 4);
+          return updated;
+        });
+        setActiveImageIndex(images.length);
+      } catch {
+        setImageError("Failed to process image. Please try another file.");
+      }
+    },
+    [images.length]
+  );
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) handleFileSelect(file);
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      handleFilesSelect(files);
+    }
     e.target.value = "";
   };
 
@@ -171,51 +254,90 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
     (e: React.DragEvent) => {
       e.preventDefault();
       setIsDragging(false);
-      const file = e.dataTransfer.files?.[0];
-      if (file) handleFileSelect(file);
+      const files = e.dataTransfer.files;
+      if (files && files.length > 0) {
+        handleFilesSelect(files);
+      }
     },
-    [handleFileSelect]
+    [handleFilesSelect]
   );
 
-  const handleUrlApply = () => {
-    if (!imageUrlText.trim()) {
-      setImageError("Please enter a valid image URL");
+  const handleRemoveImage = (indexToRemove: number) => {
+    setImages((prev) => {
+      const updated = prev.filter((_, idx) => idx !== indexToRemove);
+      if (activeImageIndex >= updated.length) {
+        setActiveImageIndex(Math.max(0, updated.length - 1));
+      }
+      return updated;
+    });
+    setImageError("");
+  };
+
+  const handleReplaceActiveImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setImageError("Please select a valid image file");
       return;
     }
-    setImageData(imageUrlText.trim());
-    setImageError("");
+    if (file.size > 2 * 1024 * 1024) {
+      setImageError("File too large. Image must be under 2MB.");
+      return;
+    }
+
+    fileToBase64(file)
+      .then((b64) => {
+        setImages((prev) => {
+          const updated = [...prev];
+          updated[activeImageIndex] = b64;
+          return updated;
+        });
+        setImageError("");
+      })
+      .catch(() => {
+        setImageError("Failed to read replacement image.");
+      });
+
+    e.target.value = "";
   };
 
-  const handleRemoveImage = () => {
-    setImageData("");
-    setImageUrlText("");
-    setImageError("");
-  };
+  const replaceFileInputRef = useRef<HTMLInputElement>(null);
 
-  // ── Form submit ─────────────────────────────────────────────────────────────
+  // ── Form Submit Handler ──────────────────────────────────────────────────────
   const onSave = async (data: ProductForm, status: "PUBLISHED" | "DRAFT") => {
     setSubmitError("");
+
+    // Validate images required
+    if (images.length === 0) {
+      setImageError("At least 1 product image is required");
+      setSubmitError("Please upload at least 1 product image before saving.");
+      return;
+    }
+
     setSubmitting(status);
     try {
-      const tags = data.tags
-        ? data.tags
-            .split(",")
-            .map((t) => t.trim())
-            .filter(Boolean)
-        : undefined;
+      const tags = data.tag ? [data.tag] : undefined;
 
       const payload = {
         name: data.name.trim(),
-        description: data.description?.trim() || undefined,
-        price: Number(data.price) || 0,
+        description: data.description.trim(),
+        price: Number(data.price),
         comparePrice:
           data.comparePrice !== undefined && data.comparePrice !== ""
             ? Number(data.comparePrice)
             : undefined,
         sku: data.sku?.trim() || undefined,
         stock: unlimited ? 0 : Number(data.stock ?? 0),
-        categoryId: data.categoryId || undefined,
-        imageUrl: imageData || undefined,
+        stockStatus: data.stockStatus,
+        taxIncluded,
+        featured,
+        color: selectedColor,
+        startDate: data.startDate,
+        endDate: data.endDate,
+        categoryId: data.categoryId,
+        imageUrl: images[0] || undefined,
+        images,
         tags,
         status,
       };
@@ -228,7 +350,6 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
 
       setSubmitSuccess(true);
       await queryClient.invalidateQueries({ queryKey: ["products"] });
-      // Invalidate specific product query if in edit mode
       if (isEdit && existingProduct) {
         await queryClient.invalidateQueries({ queryKey: ["product", existingProduct.id] });
       }
@@ -239,7 +360,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
       setSubmitError(
         Array.isArray(msg)
           ? msg.join(", ")
-          : msg ?? "Failed to save product. Please check the inputs and try again."
+          : msg ?? "Failed to save product. Please check all fields and try again."
       );
     } finally {
       setSubmitting(null);
@@ -249,18 +370,25 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
   const onInvalid = (formErrors: any) => {
     const errorKeys = Object.keys(formErrors);
     if (errorKeys.length > 0) {
-      const firstError = formErrors[errorKeys[0]]?.message || "Please fix validation errors before proceeding.";
+      const firstError =
+        formErrors[errorKeys[0]]?.message ||
+        "Please fill in all mandatory required fields.";
       setSubmitError(firstError);
+    }
+    if (images.length === 0) {
+      setImageError("At least 1 product image is required");
     }
   };
 
   const handlePublish = handleSubmit((data) => onSave(data, "PUBLISHED"), onInvalid);
   const handleDraft = handleSubmit((data) => onSave(data, "DRAFT"), onInvalid);
 
-  // ── Render ──────────────────────────────────────────────────────────────────
+  const activeImage = images[activeImageIndex] || images[0] || "";
+
+  // ── Render ───────────────────────────────────────────────────────────────────
   return (
     <div>
-      {/* ── Page header ── */}
+      {/* ── Page Header ── */}
       <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
         <div>
           <h1 className="text-[22px] font-bold text-[#023337] tracking-[0.11px]">
@@ -268,8 +396,8 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
           </h1>
           <p className="text-[13px] text-[#94a3b8] mt-0.5">
             {isEdit
-              ? "Update product details, pricing, inventory, and status"
-              : "Create and publish a new product to your store inventory"}
+              ? "Update product details, pricing, expiration, images, and category"
+              : "Fill all mandatory fields marked with an asterisk (*) to add product"}
           </p>
         </div>
 
@@ -331,7 +459,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
         </div>
       )}
 
-      {/* ── Two-column layout ── */}
+      {/* ── Two-column Layout ── */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_485px] gap-5 items-start">
         {/* ═══ LEFT PANEL ════════════════════════════════════════════ */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 flex flex-col gap-6">
@@ -339,7 +467,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
           <section>
             <h2 className="text-[22px] font-bold text-[#23272e] mb-5">Basic Details</h2>
             <div className="flex flex-col gap-5">
-              {/* Name */}
+              {/* Product Name */}
               <div>
                 <label className="text-[15px] font-bold text-[#023337] block mb-2">
                   Product Name <span className="text-red-500">*</span>
@@ -353,21 +481,33 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
                   )}
                 />
                 {errors.name && (
-                  <p className="text-[12px] text-red-500 mt-1">{errors.name.message}</p>
+                  <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    {errors.name.message}
+                  </p>
                 )}
               </div>
 
-              {/* Description */}
+              {/* Product Description */}
               <div>
                 <label className="text-[15px] font-bold text-[#023337] block mb-2">
-                  Product Description
+                  Product Description <span className="text-red-500">*</span>
                 </label>
                 <textarea
                   {...register("description")}
                   rows={5}
-                  placeholder="Enter detailed description about the product features, specs, and warranty..."
-                  className="w-full p-3 bg-[#f9fafb] border border-[#e5e7eb] rounded-lg text-[15px] text-[#023337] placeholder:text-[#94a3b8] outline-none focus:border-[#4ea674] focus:ring-2 focus:ring-[#4ea674]/20 transition-all resize-none leading-6"
+                  placeholder="The iPhone 15 delivers cutting-edge performance with the A16 Bionic chip, an immersive Super Retina XDR display, advanced dual-camera system, and exceptional battery life."
+                  className={cn(
+                    "w-full p-3 bg-[#f9fafb] border rounded-lg text-[15px] text-[#023337] placeholder:text-[#94a3b8] outline-none focus:border-[#4ea674] focus:ring-2 focus:ring-[#4ea674]/20 transition-all resize-none leading-6",
+                    errors.description ? "border-red-400" : "border-[#e5e7eb]"
+                  )}
                 />
+                {errors.description && (
+                  <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    {errors.description.message}
+                  </p>
+                )}
               </div>
             </div>
           </section>
@@ -381,7 +521,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
               {/* Product Price */}
               <div>
                 <label className="text-[15px] font-bold text-[#023337] block mb-2">
-                  Product Price ($)
+                  Product Price ($) <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -397,15 +537,19 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
                   />
                   <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2 border-l border-gray-200 pl-3 pointer-events-none">
                     <span className="text-[18px]">🇺🇸</span>
+                    <span className="text-[13px] font-medium text-gray-500">US</span>
                     <ChevronDown className="w-4 h-4 text-gray-400" />
                   </div>
                 </div>
                 {errors.price && (
-                  <p className="text-[12px] text-red-500 mt-1">{errors.price.message}</p>
+                  <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    {errors.price.message}
+                  </p>
                 )}
               </div>
 
-              {/* Discounted Price + Tax */}
+              {/* Discounted Price (Optional) + Tax Included (Mandatory) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
                   <label className="text-[15px] font-bold text-[#023337] block mb-2">
@@ -439,7 +583,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
 
                 <div>
                   <label className="text-[15px] font-bold text-[#023337] block mb-2">
-                    Tax Included
+                    Tax Included <span className="text-red-500">*</span>
                   </label>
                   <div className="flex flex-col gap-2 pt-1.5">
                     {["Yes", "No"].map((opt) => (
@@ -476,32 +620,43 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
                 </div>
               </div>
 
-              {/* Expiration with Start & End Labels and Date Validation */}
+              {/* Expiration Start & End with Past-Date & Range Validation */}
               <div>
                 <label className="text-[15px] font-bold text-[#023337] block mb-2">
-                  Expiration
+                  Expiration <span className="text-red-500">*</span>
                 </label>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   {/* Start */}
                   <div>
                     <span className="text-[12px] font-semibold text-[#6a717f] block mb-1.5 uppercase tracking-wide">
-                      Start
+                      Start <span className="text-red-500">*</span>
                     </span>
-                    <div className="flex items-center h-12 bg-[#f9fafb] border border-[#e5e7eb] rounded-lg px-3 gap-2 focus-within:border-[#4ea674] focus-within:ring-2 focus-within:ring-[#4ea674]/20 transition-all">
+                    <div
+                      className={cn(
+                        "flex items-center h-12 bg-[#f9fafb] border rounded-lg px-3 gap-2 focus-within:border-[#4ea674] focus-within:ring-2 focus-within:ring-[#4ea674]/20 transition-all",
+                        errors.startDate ? "border-red-400" : "border-[#e5e7eb]"
+                      )}
+                    >
                       <input
                         {...register("startDate")}
                         type="date"
-                        placeholder="mm/dd/yyyy"
+                        min={formatDateForInput(new Date().toISOString())}
                         className="bg-transparent text-[14px] text-[#023337] outline-none flex-1 cursor-pointer"
                       />
                       <Calendar className="w-4 h-4 text-gray-400 pointer-events-none" />
                     </div>
+                    {errors.startDate && (
+                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5" />
+                        {errors.startDate.message}
+                      </p>
+                    )}
                   </div>
 
                   {/* End */}
                   <div>
                     <span className="text-[12px] font-semibold text-[#6a717f] block mb-1.5 uppercase tracking-wide">
-                      End
+                      End <span className="text-red-500">*</span>
                     </span>
                     <div
                       className={cn(
@@ -512,19 +667,19 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
                       <input
                         {...register("endDate")}
                         type="date"
-                        placeholder="mm/dd/yyyy"
+                        min={formatDateForInput(new Date().toISOString())}
                         className="bg-transparent text-[14px] text-[#023337] outline-none flex-1 cursor-pointer"
                       />
                       <Calendar className="w-4 h-4 text-gray-400 pointer-events-none" />
                     </div>
+                    {errors.endDate && (
+                      <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5" />
+                        {errors.endDate.message}
+                      </p>
+                    )}
                   </div>
                 </div>
-                {errors.endDate && (
-                  <p className="text-[12px] text-red-500 mt-2 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    {errors.endDate.message}
-                  </p>
-                )}
               </div>
             </div>
           </section>
@@ -539,7 +694,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
               {/* Stock Quantity */}
               <div>
                 <label className="text-[15px] font-bold text-[#023337] block mb-2">
-                  Stock Quantity
+                  Stock Quantity <span className="text-red-500">*</span>
                 </label>
                 <input
                   {...register("stock")}
@@ -547,8 +702,17 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
                   min="0"
                   disabled={unlimited}
                   placeholder={unlimited ? "Unlimited" : "0"}
-                  className="w-full h-12 px-3 bg-[#f9fafb] border border-[#e5e7eb] rounded-lg text-[15px] text-[#023337] placeholder:text-[#94a3b8] outline-none focus:border-[#4ea674] focus:ring-2 focus:ring-[#4ea674]/20 transition-all disabled:opacity-50"
+                  className={cn(
+                    "w-full h-12 px-3 bg-[#f9fafb] border rounded-lg text-[15px] text-[#023337] placeholder:text-[#94a3b8] outline-none focus:border-[#4ea674] focus:ring-2 focus:ring-[#4ea674]/20 transition-all disabled:opacity-50",
+                    errors.stock ? "border-red-400" : "border-[#e5e7eb]"
+                  )}
                 />
+                {errors.stock && (
+                  <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    {errors.stock.message}
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={() => setUnlimited(!unlimited)}
@@ -566,23 +730,35 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
                 </button>
               </div>
 
-              {/* Stock Status */}
+              {/* Stock Status (Mandatory) */}
               <div>
                 <label className="text-[15px] font-bold text-[#023337] block mb-2">
-                  Stock Status
+                  Stock Status <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
-                  <select className="w-full h-12 px-3 bg-[#f9fafb] border border-[#e5e7eb] rounded-lg text-[15px] text-[#023337] outline-none focus:border-[#4ea674] focus:ring-2 focus:ring-[#4ea674]/20 transition-all appearance-none cursor-pointer">
+                  <select
+                    {...register("stockStatus")}
+                    className={cn(
+                      "w-full h-12 px-3 bg-[#f9fafb] border rounded-lg text-[15px] text-[#023337] outline-none focus:border-[#4ea674] focus:ring-2 focus:ring-[#4ea674]/20 transition-all appearance-none cursor-pointer",
+                      errors.stockStatus ? "border-red-400" : "border-[#e5e7eb]"
+                    )}
+                  >
                     <option value="in_stock">In Stock</option>
                     <option value="out_of_stock">Out of Stock</option>
                     <option value="pre_order">Pre-Order</option>
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                 </div>
+                {errors.stockStatus && (
+                  <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    {errors.stockStatus.message}
+                  </p>
+                )}
               </div>
             </div>
 
-            {/* SKU */}
+            {/* SKU (Optional) */}
             <div className="mt-5">
               <label className="text-[15px] font-bold text-[#023337] block mb-2">
                 SKU <span className="font-normal text-[#6a717f]">(Optional)</span>
@@ -594,7 +770,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
               />
             </div>
 
-            {/* Featured checkbox */}
+            {/* Featured Checkbox */}
             <button
               type="button"
               onClick={() => setFeatured(!featured)}
@@ -624,7 +800,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
             </button>
           </section>
 
-          {/* Bottom actions */}
+          {/* Bottom Actions */}
           <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-5">
             <button
               type="button"
@@ -657,73 +833,42 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
 
         {/* ═══ RIGHT PANEL ════════════════════════════════════════════ */}
         <div className="flex flex-col gap-5">
-          {/* Upload Product Image */}
+          {/* Upload Product Image (Up to 4 Images) */}
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-[22px] font-bold text-[#23272e]">Upload Product Image</h2>
-              <div className="flex items-center gap-2 bg-gray-100 p-1 rounded-lg text-[12px] font-medium">
-                <button
-                  type="button"
-                  onClick={() => setImageInputMode("file")}
-                  className={cn(
-                    "px-2.5 py-1 rounded transition-colors",
-                    imageInputMode === "file"
-                      ? "bg-white text-[#023337] shadow-sm"
-                      : "text-[#6a717f] hover:text-[#023337]"
-                  )}
-                >
-                  Local File
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setImageInputMode("url")}
-                  className={cn(
-                    "px-2.5 py-1 rounded transition-colors",
-                    imageInputMode === "url"
-                      ? "bg-white text-[#023337] shadow-sm"
-                      : "text-[#6a717f] hover:text-[#023337]"
-                  )}
-                >
-                  URL
-                </button>
-              </div>
+              <span className="text-[12px] font-semibold px-2 py-0.5 rounded bg-gray-100 text-[#023337]">
+                {images.length}/4 Images
+              </span>
             </div>
 
-            {/* URL input mode */}
-            {imageInputMode === "url" && (
-              <div className="mb-4">
-                <label className="text-[13px] font-semibold text-[#023337] block mb-1.5">
-                  Image URL
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={imageUrlText}
-                    onChange={(e) => setImageUrlText(e.target.value)}
-                    placeholder="https://example.com/product.jpg"
-                    className="flex-1 h-10 px-3 bg-[#f9fafb] border border-[#e5e7eb] rounded-lg text-[13px] text-[#023337] placeholder:text-[#94a3b8] outline-none focus:border-[#4ea674]"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleUrlApply}
-                    className="h-10 px-3.5 bg-[#4ea674] text-white rounded-lg text-[13px] font-semibold hover:bg-[#3d8f62] transition-colors"
-                  >
-                    Apply
-                  </button>
-                </div>
-              </div>
-            )}
+            <label className="text-[15px] font-bold text-[#023337] block mb-2">
+              Product Images <span className="text-red-500">*</span>{" "}
+              <span className="text-[12px] font-normal text-[#6a717f]">
+                (Upload up to 4 images)
+              </span>
+            </label>
 
-            {/* Hidden file input */}
+            {/* Hidden File Input for Adding Images */}
             <input
               ref={fileInputRef}
               type="file"
               accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+              multiple
               className="hidden"
               onChange={handleFileChange}
             />
 
-            {/* Drop zone / preview area */}
+            {/* Hidden File Input for Replacing Active Image */}
+            <input
+              ref={replaceFileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+              className="hidden"
+              onChange={handleReplaceActiveImage}
+            />
+
+            {/* Drop Zone / Active Image Preview Area */}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -732,7 +877,7 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
               onDragLeave={() => setIsDragging(false)}
               onDrop={handleDrop}
               onClick={() => {
-                if (!imageData) {
+                if (images.length === 0) {
                   fileInputRef.current?.click();
                 }
               }}
@@ -740,40 +885,40 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
                 "border-2 rounded-xl overflow-hidden h-[240px] relative flex items-center justify-center transition-all mb-3",
                 isDragging
                   ? "border-[#4ea674] bg-[#f0fdf4]"
-                  : imageData
+                  : images.length > 0
                   ? "border-[#e5e7eb] bg-gray-50"
                   : "border-dashed border-gray-300 bg-gray-50 hover:border-[#4ea674] hover:bg-[#f0fdf4] cursor-pointer"
               )}
             >
-              {imageData ? (
+              {activeImage ? (
                 <>
                   <img
-                    src={imageData}
-                    alt="Product preview"
+                    src={activeImage}
+                    alt={`Product preview ${activeImageIndex + 1}`}
                     className="w-full h-full object-contain p-2"
                   />
-                  {/* Overlay controls */}
+                  {/* Overlay Controls for Active Image */}
                   <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        fileInputRef.current?.click();
+                        replaceFileInputRef.current?.click();
                       }}
                       className="flex items-center gap-1.5 bg-white/95 backdrop-blur-sm border border-[#e5e7eb] rounded-lg px-3 py-1.5 text-[12px] font-semibold text-[#023337] hover:bg-white transition-all shadow-md"
                     >
                       <ImageIcon className="w-3.5 h-3.5 text-[#4ea674]" />
-                      Change File
+                      Replace
                     </button>
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleRemoveImage();
+                        handleRemoveImage(activeImageIndex);
                       }}
                       className="flex items-center gap-1.5 bg-white/95 backdrop-blur-sm border border-red-200 rounded-lg px-3 py-1.5 text-[12px] font-semibold text-red-600 hover:bg-red-50 transition-all shadow-md"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" />
                       Remove
                     </button>
                   </div>
@@ -785,24 +930,78 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
                   </div>
                   <div>
                     <p className="text-[14px] font-semibold text-[#023337]">
-                      Click to choose a file or drag & drop
+                      Click to choose images or drag & drop
                     </p>
                     <p className="text-[12px] text-[#94a3b8] mt-1">
-                      PNG, JPG, WEBP or GIF up to 2MB (Saved directly to DB)
+                      PNG, JPG, WEBP or GIF up to 2MB each (Max 4 images)
                     </p>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Local file action buttons */}
+            {/* Multi-Image Thumbnail Slots (Up to 4) */}
+            <div className="grid grid-cols-4 gap-2 mb-3">
+              {images.map((img, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => setActiveImageIndex(idx)}
+                  className={cn(
+                    "h-[68px] rounded-lg border-2 overflow-hidden relative cursor-pointer group bg-gray-50 transition-all",
+                    activeImageIndex === idx
+                      ? "border-[#4ea674] ring-2 ring-[#4ea674]/30 shadow-sm"
+                      : "border-gray-200 hover:border-gray-400"
+                  )}
+                >
+                  <img
+                    src={img}
+                    alt={`Thumbnail ${idx + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRemoveImage(idx);
+                    }}
+                    className="absolute top-1 right-1 w-5 h-5 bg-black/60 hover:bg-red-600 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                    title="Remove image"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                  {idx === 0 && (
+                    <span className="absolute bottom-0 inset-x-0 bg-[#4ea674] text-white text-[9px] font-bold text-center py-0.5">
+                      Main
+                    </span>
+                  )}
+                </div>
+              ))}
+
+              {/* Add Image Slot Button (if < 4 images) */}
+              {images.length < 4 && (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="h-[68px] rounded-lg border-2 border-dashed border-gray-300 hover:border-[#4ea674] hover:bg-[#f0fdf4] flex flex-col items-center justify-center gap-1 transition-all text-[#4ea674]"
+                  title="Upload another image"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span className="text-[10px] font-semibold">Add Image</span>
+                </button>
+              )}
+            </div>
+
+            {/* Browse Button */}
             <button
               type="button"
+              disabled={images.length >= 4}
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-2 border border-[#e5e7eb] rounded-lg px-4 py-2.5 text-[13px] font-medium text-[#023337] hover:bg-gray-50 transition-colors w-full justify-center shadow-sm"
+              className="flex items-center gap-2 border border-[#e5e7eb] rounded-lg px-4 py-2.5 text-[13px] font-medium text-[#023337] hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors w-full justify-center shadow-sm"
             >
               <Upload className="w-4 h-4 text-[#4ea674]" />
-              Browse Local File
+              {images.length >= 4
+                ? "Maximum 4 Images Reached"
+                : `Browse Local File (${4 - images.length} remaining)`}
             </button>
 
             {imageError && (
@@ -813,21 +1012,24 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
             )}
           </div>
 
-          {/* Categories & Tags */}
+          {/* Categories & Tags (Both Mandatory with Dropdowns) */}
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-            <h2 className="text-[22px] font-bold text-[#23272e] mb-5">Categories</h2>
+            <h2 className="text-[22px] font-bold text-[#23272e] mb-5">Categories & Tags</h2>
 
-            {/* Category */}
+            {/* Category Dropdown (Mandatory) */}
             <div className="mb-4">
               <label className="text-[15px] font-bold text-[#023337] block mb-2">
-                Product Category
+                Product Categories <span className="text-red-500">*</span>
               </label>
               <div className="relative">
                 <select
                   {...register("categoryId")}
-                  className="w-full h-12 px-3 bg-[#f9fafb] border border-[#e5e7eb] rounded-lg text-[15px] text-[#023337] outline-none focus:border-[#4ea674] focus:ring-2 focus:ring-[#4ea674]/20 transition-all appearance-none cursor-pointer"
+                  className={cn(
+                    "w-full h-12 px-3 bg-[#f9fafb] border rounded-lg text-[15px] text-[#023337] outline-none focus:border-[#4ea674] focus:ring-2 focus:ring-[#4ea674]/20 transition-all appearance-none cursor-pointer",
+                    errors.categoryId ? "border-red-400" : "border-[#e5e7eb]"
+                  )}
                 >
-                  <option value="">Select a category</option>
+                  <option value="">Select your product category</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -836,42 +1038,73 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
                 </select>
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
               </div>
+              {errors.categoryId && (
+                <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  {errors.categoryId.message}
+                </p>
+              )}
             </div>
 
-            {/* Tags */}
+            {/* Product Tag Dropdown (Mandatory) */}
             <div className="mb-4">
               <label className="text-[15px] font-bold text-[#023337] block mb-2">
-                Product Tags
+                Product Tag <span className="text-red-500">*</span>
               </label>
-              <input
-                {...register("tags")}
-                placeholder="New Arrival, Best Seller, Sale (comma separated)"
-                className="w-full h-12 px-3 bg-[#f9fafb] border border-[#e5e7eb] rounded-lg text-[15px] text-[#023337] placeholder:text-[#94a3b8] outline-none focus:border-[#4ea674] focus:ring-2 focus:ring-[#4ea674]/20 transition-all"
-              />
-              <p className="text-[11px] text-[#94a3b8] mt-1">
-                Separate tags with commas (e.g. Featured, Summer, Discount)
-              </p>
+              <div className="relative">
+                <select
+                  {...register("tag")}
+                  className={cn(
+                    "w-full h-12 px-3 bg-[#f9fafb] border rounded-lg text-[15px] text-[#023337] outline-none focus:border-[#4ea674] focus:ring-2 focus:ring-[#4ea674]/20 transition-all appearance-none cursor-pointer",
+                    errors.tag ? "border-red-400" : "border-[#e5e7eb]"
+                  )}
+                >
+                  <option value="">Select a product tag</option>
+                  {PREDEFINED_TAGS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+              </div>
+              {errors.tag && (
+                <p className="text-[12px] text-red-500 mt-1 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  {errors.tag.message}
+                </p>
+              )}
             </div>
 
-            {/* Color swatches */}
+            {/* Select Color Swatches (Mandatory - Saved to DB) */}
             <div>
-              <label className="text-[15px] font-bold text-[#023337] block mb-3">
-                Product Color Variant
-              </label>
+              <div className="flex items-center justify-between mb-3">
+                <label className="text-[15px] font-bold text-[#023337] block">
+                  Select your color <span className="text-red-500">*</span>
+                </label>
+                <span className="text-[12px] text-[#6a717f] font-medium">
+                  {COLOR_SWATCHES.find((c) => c.hex === selectedColor)?.name || selectedColor}
+                </span>
+              </div>
               <div className="flex items-center gap-3">
-                {COLOR_SWATCHES.map((color, i) => (
+                {COLOR_SWATCHES.map((color) => (
                   <button
-                    key={color}
+                    key={color.hex}
                     type="button"
-                    onClick={() => setSelectedColor(i)}
+                    onClick={() => setSelectedColor(color.hex)}
+                    title={color.name}
                     className={cn(
-                      "w-9 h-9 rounded-full transition-all border border-black/10",
-                      selectedColor === i
-                        ? "ring-2 ring-offset-2 ring-[#4ea674] scale-110 shadow-sm"
-                        : "hover:scale-105"
+                      "w-9 h-9 rounded-full transition-all border border-black/10 relative flex items-center justify-center",
+                      selectedColor === color.hex
+                        ? "ring-2 ring-offset-2 ring-[#4ea674] scale-110 shadow-md"
+                        : "hover:scale-105 opacity-80 hover:opacity-100"
                     )}
-                    style={{ backgroundColor: color }}
-                  />
+                    style={{ backgroundColor: color.hex }}
+                  >
+                    {selectedColor === color.hex && (
+                      <div className="w-2.5 h-2.5 rounded-full bg-white/90 shadow-sm" />
+                    )}
+                  </button>
                 ))}
               </div>
             </div>

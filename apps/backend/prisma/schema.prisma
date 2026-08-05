@@ -47,6 +47,13 @@ model Product {
   soldCount    Int           @default(0)
   status       ProductStatus @default(DRAFT)
   imageUrl     String?       @db.Text
+  images       String[]      @default([])
+  color        String?
+  startDate    DateTime?
+  endDate      DateTime?
+  taxIncluded  Boolean       @default(true)
+  stockStatus  String        @default("in_stock")
+  featured     Boolean       @default(false)
   category     Category?     @relation(fields: [categoryId], references: [id])
   categoryId   String?
   tags         ProductTag[]

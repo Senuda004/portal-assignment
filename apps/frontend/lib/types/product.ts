@@ -28,6 +28,13 @@ export interface Product {
   soldCount: number;
   status: ProductStatus;
   imageUrl?: string | null;
+  images?: string[];
+  color?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  taxIncluded?: boolean;
+  stockStatus?: string;
+  featured?: boolean;
   category?: Category | null;
   categoryId?: string | null;
   tags: ProductTag[];
@@ -54,6 +61,13 @@ export interface CreateProductDto {
   stock?: number;
   status?: ProductStatus;
   imageUrl?: string;
+  images?: string[];
+  color?: string;
+  startDate?: string;
+  endDate?: string;
+  taxIncluded?: boolean;
+  stockStatus?: string;
+  featured?: boolean;
   categoryId?: string;
   tags?: string[];
 }

@@ -1,12 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ProductStatus } from '@prisma/client';
 import {
+  IsBoolean,
   IsEnum,
   IsNumber,
   IsOptional,
   IsPositive,
   IsString,
-  IsUrl,
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -55,6 +55,41 @@ export class CreateProductDto {
   @IsOptional()
   @IsString()
   imageUrl?: string;
+
+  @ApiPropertyOptional({ example: ['data:image/png;base64,...'], type: [String] })
+  @IsOptional()
+  @IsString({ each: true })
+  images?: string[];
+
+  @ApiPropertyOptional({ example: '#86efac' })
+  @IsOptional()
+  @IsString()
+  color?: string;
+
+  @ApiPropertyOptional({ example: '2026-08-06' })
+  @IsOptional()
+  @IsString()
+  startDate?: string;
+
+  @ApiPropertyOptional({ example: '2026-08-10' })
+  @IsOptional()
+  @IsString()
+  endDate?: string;
+
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
+  taxIncluded?: boolean;
+
+  @ApiPropertyOptional({ example: 'in_stock' })
+  @IsOptional()
+  @IsString()
+  stockStatus?: string;
+
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  featured?: boolean;
 
   @ApiPropertyOptional({ example: 'clxyz123' })
   @IsOptional()

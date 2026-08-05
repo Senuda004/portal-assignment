@@ -75,14 +75,20 @@ export class ProductsService {
   }
 
   async create(createProductDto: CreateProductDto) {
-    const { tags, categoryId, ...data } = createProductDto;
+    const { tags, categoryId, startDate, endDate, images, imageUrl, ...data } = createProductDto;
 
     // Resolve or create tags
     const tagConnections = await this.resolveTagConnections(tags);
 
+    const primaryImageUrl = imageUrl || (images && images.length > 0 ? images[0] : undefined);
+
     return this.prisma.product.create({
       data: {
         ...data,
+        imageUrl: primaryImageUrl,
+        images: images || (primaryImageUrl ? [primaryImageUrl] : []),
+        startDate: startDate ? new Date(startDate) : undefined,
+        endDate: endDate ? new Date(endDate) : undefined,
         ...(categoryId && { category: { connect: { id: categoryId } } }),
         ...(tagConnections.length > 0 && {
           tags: { create: tagConnections },
@@ -97,7 +103,7 @@ export class ProductsService {
 
   async update(id: string, updateProductDto: UpdateProductDto) {
     await this.findOne(id);
-    const { tags, categoryId, ...data } = updateProductDto;
+    const { tags, categoryId, startDate, endDate, images, imageUrl, ...data } = updateProductDto;
 
     // Handle tags update
     if (tags !== undefined) {
@@ -110,10 +116,25 @@ export class ProductsService {
       }
     }
 
+    const primaryImageUrl =
+      imageUrl !== undefined
+        ? imageUrl
+        : images && images.length > 0
+        ? images[0]
+        : undefined;
+
     return this.prisma.product.update({
       where: { id },
       data: {
         ...data,
+        ...(primaryImageUrl !== undefined && { imageUrl: primaryImageUrl }),
+        ...(images !== undefined && { images }),
+        ...(startDate !== undefined && {
+          startDate: startDate ? new Date(startDate) : null,
+        }),
+        ...(endDate !== undefined && {
+          endDate: endDate ? new Date(endDate) : null,
+        }),
         ...(categoryId !== undefined && {
           category: categoryId ? { connect: { id: categoryId } } : { disconnect: true },
         }),
