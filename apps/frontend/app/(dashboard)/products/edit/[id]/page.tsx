@@ -1,42 +1,54 @@
 "use client";
 
+import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { getProduct } from "@/lib/api/products";
 import ProductFormPage from "@/components/products/ProductFormPage";
-import { Loader2, AlertTriangle } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { Loader2, AlertTriangle, ArrowLeft } from "lucide-react";
 
-interface EditProductPageProps {
-  params: { id: string };
-}
-
-export default function EditProductPage({ params }: EditProductPageProps) {
+export default function EditProductPage() {
+  const params = useParams();
   const router = useRouter();
+  const id = params?.id as string;
 
-  const { data: product, isLoading, isError } = useQuery({
-    queryKey: ["product", params.id],
-    queryFn: () => getProduct(params.id),
+  const {
+    data: product,
+    isLoading,
+    isError,
+    error,
+  } = useQuery({
+    queryKey: ["product", id],
+    queryFn: () => getProduct(id),
+    enabled: !!id,
   });
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-32 text-[#94a3b8]">
-        <Loader2 className="w-8 h-8 animate-spin mr-3" />
-        <span className="text-[15px]">Loading product...</span>
+      <div className="flex flex-col items-center justify-center py-32 text-[#6a717f] gap-3">
+        <Loader2 className="w-8 h-8 animate-spin text-[#4ea674]" />
+        <span className="text-[15px] font-medium">Loading product details...</span>
       </div>
     );
   }
 
   if (isError || !product) {
     return (
-      <div className="flex flex-col items-center justify-center py-32 text-[#94a3b8] gap-4">
-        <AlertTriangle className="w-10 h-10 text-red-400" />
-        <p className="text-[15px] text-[#6a717f]">Product not found.</p>
+      <div className="flex flex-col items-center justify-center py-32 text-[#6a717f] gap-4 bg-white rounded-xl border border-gray-100 p-8">
+        <div className="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center">
+          <AlertTriangle className="w-6 h-6 text-red-500" />
+        </div>
+        <div className="text-center">
+          <h3 className="text-[18px] font-bold text-[#023337] mb-1">Product Not Found</h3>
+          <p className="text-[14px] text-[#94a3b8]">
+            {(error as any)?.response?.data?.message || "The product you are trying to edit could not be found."}
+          </p>
+        </div>
         <button
-          onClick={() => router.back()}
-          className="text-[13px] text-[#4ea674] hover:underline font-medium"
+          onClick={() => router.push("/products")}
+          className="flex items-center gap-2 text-[14px] font-semibold text-[#4ea674] hover:underline"
         >
-          ← Go back
+          <ArrowLeft className="w-4 h-4" />
+          Back to Product List
         </button>
       </div>
     );

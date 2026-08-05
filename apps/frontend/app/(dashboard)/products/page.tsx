@@ -239,7 +239,11 @@ export default function ProductListPage() {
                           )}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[13px] font-medium text-[#0f172a] truncate max-w-[180px]">{p.name}</p>
+                          <Link href={`/products/edit/${p.id}`} className="hover:underline">
+                            <p className="text-[13px] font-medium text-[#0f172a] truncate max-w-[180px] hover:text-[#4ea674] transition-colors">
+                              {p.name}
+                            </p>
+                          </Link>
                           {p.sku && <p className="text-[11px] text-[#94a3b8]">{p.sku}</p>}
                         </div>
                       </div>
@@ -263,15 +267,16 @@ export default function ProductListPage() {
                       </span>
                     </td>
                     <td className="px-5 py-4">
-                      <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Link href={`/products/edit/${p.id}`}>
-                          <button className="w-8 h-8 rounded-lg border border-gray-200 flex items-center justify-center hover:border-[#4ea674] hover:text-[#4ea674] transition-colors text-[#6a717f]">
+                      <div className="flex items-center justify-end gap-2">
+                        <Link href={`/products/edit/${p.id}`} title="Edit product">
+                          <button className="w-8 h-8 rounded-lg border border-gray-200 flex items-center justify-center hover:border-[#4ea674] hover:text-[#4ea674] hover:bg-[#f0fdf4] transition-colors text-[#6a717f] bg-white">
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
                         </Link>
                         <button
                           onClick={() => setDeleteTarget({ id: p.id, name: p.name })}
-                          className="w-8 h-8 rounded-lg border border-gray-200 flex items-center justify-center hover:border-red-400 hover:text-red-500 transition-colors text-[#6a717f]"
+                          title="Delete product"
+                          className="w-8 h-8 rounded-lg border border-gray-200 flex items-center justify-center hover:border-red-400 hover:text-red-500 hover:bg-red-50 transition-colors text-[#6a717f] bg-white"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
