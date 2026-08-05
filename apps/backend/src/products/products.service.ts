@@ -1,0 +1,151 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateProductDto } from './dto/create-product.dto';
+import { UpdateProductDto } from './dto/update-product.dto';
+import { ProductQueryDto } from './dto/product-query.dto';
+import { Prisma } from '@prisma/client';
+
+@Injectable()
+export class ProductsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async findAll(query: ProductQueryDto) {
+    const {
+      search,
+      page = 1,
+      limit = 10,
+      categoryId,
+      status,
+      sortBy = 'createdAt',
+      order = 'desc',
+    } = query;
+
+    const skip = (page - 1) * limit;
+
+    const where: Prisma.ProductWhereInput = {
+      ...(search && {
+        name: { contains: search, mode: 'insensitive' },
+      }),
+      ...(categoryId && { categoryId }),
+      ...(status && { status }),
+    };
+
+    const validSortFields = ['soldCount', 'createdAt', 'price', 'name', 'stock'];
+    const orderByField = validSortFields.includes(sortBy) ? sortBy : 'createdAt';
+
+    const [data, total] = await Promise.all([
+      this.prisma.product.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { [orderByField]: order },
+        include: {
+          category: { select: { id: true, name: true, slug: true } },
+          tags: { include: { tag: true } },
+        },
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+
+    return {
+      data,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  async findOne(id: string) {
+    const product = await this.prisma.product.findUnique({
+      where: { id },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        tags: { include: { tag: true } },
+      },
+    });
+
+    if (!product) {
+      throw new NotFoundException(`Product with ID "${id}" not found`);
+    }
+
+    return product;
+  }
+
+  async create(createProductDto: CreateProductDto) {
+    const { tags, categoryId, ...data } = createProductDto;
+
+    // Resolve or create tags
+    const tagConnections = await this.resolveTagConnections(tags);
+
+    return this.prisma.product.create({
+      data: {
+        ...data,
+        ...(categoryId && { category: { connect: { id: categoryId } } }),
+        ...(tagConnections.length > 0 && {
+          tags: { create: tagConnections },
+        }),
+      },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        tags: { include: { tag: true } },
+      },
+    });
+  }
+
+  async update(id: string, updateProductDto: UpdateProductDto) {
+    await this.findOne(id);
+    const { tags, categoryId, ...data } = updateProductDto;
+
+    // Handle tags update
+    if (tags !== undefined) {
+      await this.prisma.productTag.deleteMany({ where: { productId: id } });
+      const tagConnections = await this.resolveTagConnections(tags);
+      if (tagConnections.length > 0) {
+        await this.prisma.productTag.createMany({
+          data: tagConnections.map((tc) => ({ productId: id, tagId: tc.tag.connect!.id! })),
+        });
+      }
+    }
+
+    return this.prisma.product.update({
+      where: { id },
+      data: {
+        ...data,
+        ...(categoryId !== undefined && {
+          category: categoryId ? { connect: { id: categoryId } } : { disconnect: true },
+        }),
+      },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        tags: { include: { tag: true } },
+      },
+    });
+  }
+
+  async remove(id: string) {
+    await this.findOne(id);
+    return this.prisma.product.delete({ where: { id } });
+  }
+
+  private async resolveTagConnections(tags?: string[]) {
+    if (!tags || tags.length === 0) return [];
+
+    const connections = [];
+    for (const tagName of tags) {
+      const trimmed = tagName.trim();
+      if (!trimmed) continue;
+
+      const tag = await this.prisma.tag.upsert({
+        where: { name: trimmed },
+        create: { name: trimmed },
+        update: {},
+      });
+
+      connections.push({ tag: { connect: { id: tag.id } } });
+    }
+    return connections;
+  }
+}
