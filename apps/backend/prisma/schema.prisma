@@ -46,7 +46,7 @@ model Product {
   stock        Int           @default(0)
   soldCount    Int           @default(0)
   status       ProductStatus @default(DRAFT)
-  imageUrl     String?
+  imageUrl     String?       @db.Text
   category     Category?     @relation(fields: [categoryId], references: [id])
   categoryId   String?
   tags         ProductTag[]
