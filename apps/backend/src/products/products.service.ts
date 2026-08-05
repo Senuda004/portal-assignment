@@ -81,12 +81,13 @@ export class ProductsService {
     const tagConnections = await this.resolveTagConnections(tags);
 
     const primaryImageUrl = imageUrl || (images && images.length > 0 ? images[0] : undefined);
+    const resolvedImages = images && images.length > 0 ? images : (primaryImageUrl ? [primaryImageUrl] : []);
 
     return this.prisma.product.create({
       data: {
         ...data,
         imageUrl: primaryImageUrl,
-        images: images || (primaryImageUrl ? [primaryImageUrl] : []),
+        images: { set: resolvedImages },
         startDate: startDate ? new Date(startDate) : undefined,
         endDate: endDate ? new Date(endDate) : undefined,
         ...(categoryId && { category: { connect: { id: categoryId } } }),
@@ -128,7 +129,7 @@ export class ProductsService {
       data: {
         ...data,
         ...(primaryImageUrl !== undefined && { imageUrl: primaryImageUrl }),
-        ...(images !== undefined && { images }),
+        ...(images !== undefined && { images: { set: images } }),
         ...(startDate !== undefined && {
           startDate: startDate ? new Date(startDate) : null,
         }),
