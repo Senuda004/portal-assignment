@@ -319,20 +319,25 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
     try {
       const tags = data.tag ? [data.tag] : undefined;
 
+      const comparePriceVal =
+        data.comparePrice !== undefined &&
+        data.comparePrice !== "" &&
+        !isNaN(Number(data.comparePrice)) &&
+        Number(data.comparePrice) > 0
+          ? Number(data.comparePrice)
+          : undefined;
+
       const payload = {
         name: data.name.trim(),
         description: data.description.trim(),
         price: Number(data.price),
-        comparePrice:
-          data.comparePrice !== undefined && data.comparePrice !== ""
-            ? Number(data.comparePrice)
-            : undefined,
+        comparePrice: comparePriceVal,
         sku: data.sku?.trim() || undefined,
         stock: unlimited ? 0 : Number(data.stock ?? 0),
         stockStatus: data.stockStatus,
         taxIncluded,
         featured,
-        color: selectedColor,
+        color: selectedColor || undefined,
         startDate: data.startDate,
         endDate: data.endDate,
         categoryId: data.categoryId,
@@ -1076,17 +1081,27 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
               )}
             </div>
 
-            {/* Select Color Swatches (Mandatory - Saved to DB) */}
+            {/* Select Color Swatches + Custom Color Option (Mandatory - Saved to DB) */}
             <div>
               <div className="flex items-center justify-between mb-3">
                 <label className="text-[15px] font-bold text-[#023337] block">
                   Select your color <span className="text-red-500">*</span>
                 </label>
-                <span className="text-[12px] text-[#6a717f] font-medium">
-                  {COLOR_SWATCHES.find((c) => c.hex === selectedColor)?.name || selectedColor}
-                </span>
+                <div className="flex items-center gap-2">
+                  <div
+                    className="w-4 h-4 rounded-full border border-gray-300 shadow-sm"
+                    style={{ backgroundColor: selectedColor || "#86efac" }}
+                  />
+                  <span className="text-[12px] text-[#6a717f] font-mono font-medium">
+                    {COLOR_SWATCHES.find((c) => c.hex.toLowerCase() === selectedColor.toLowerCase())?.name ||
+                      selectedColor ||
+                      "#86efac"}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-3">
+
+              {/* Preset Swatches */}
+              <div className="flex items-center gap-3 mb-3 flex-wrap">
                 {COLOR_SWATCHES.map((color) => (
                   <button
                     key={color.hex}
@@ -1094,18 +1109,48 @@ export default function ProductFormPage({ existingProduct }: ProductFormProps) {
                     onClick={() => setSelectedColor(color.hex)}
                     title={color.name}
                     className={cn(
-                      "w-9 h-9 rounded-full transition-all border border-black/10 relative flex items-center justify-center",
-                      selectedColor === color.hex
+                      "w-9 h-9 rounded-full transition-all border border-black/10 relative flex items-center justify-center cursor-pointer",
+                      selectedColor.toLowerCase() === color.hex.toLowerCase()
                         ? "ring-2 ring-offset-2 ring-[#4ea674] scale-110 shadow-md"
                         : "hover:scale-105 opacity-80 hover:opacity-100"
                     )}
                     style={{ backgroundColor: color.hex }}
                   >
-                    {selectedColor === color.hex && (
+                    {selectedColor.toLowerCase() === color.hex.toLowerCase() && (
                       <div className="w-2.5 h-2.5 rounded-full bg-white/90 shadow-sm" />
                     )}
                   </button>
                 ))}
+              </div>
+
+              {/* Custom Color Input */}
+              <div className="pt-2 border-t border-gray-100">
+                <label className="text-[12px] font-semibold text-[#6a717f] block mb-1.5 uppercase tracking-wide">
+                  Or Type / Pick Custom Color
+                </label>
+                <div className="flex items-center gap-2">
+                  {/* Visual Color Picker input */}
+                  <div className="relative w-10 h-10 rounded-lg overflow-hidden border border-[#e5e7eb] shrink-0 cursor-pointer shadow-sm hover:border-[#4ea674] transition-colors">
+                    <input
+                      type="color"
+                      value={selectedColor.startsWith("#") && selectedColor.length === 7 ? selectedColor : "#86efac"}
+                      onChange={(e) => setSelectedColor(e.target.value)}
+                      className="absolute -inset-2 w-16 h-16 cursor-pointer border-0 p-0 opacity-100"
+                      title="Click to open color palette picker"
+                    />
+                  </div>
+
+                  {/* Text Input for Hex code or color name */}
+                  <div className="flex-1 relative">
+                    <input
+                      type="text"
+                      value={selectedColor}
+                      onChange={(e) => setSelectedColor(e.target.value)}
+                      placeholder="#86efac or Coral, Navy..."
+                      className="w-full h-10 px-3 bg-[#f9fafb] border border-[#e5e7eb] rounded-lg text-[13px] font-mono text-[#023337] placeholder:text-[#94a3b8] outline-none focus:border-[#4ea674] focus:ring-2 focus:ring-[#4ea674]/20 transition-all"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           </div>

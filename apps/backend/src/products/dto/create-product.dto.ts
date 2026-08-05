@@ -30,7 +30,7 @@ export class CreateProductDto {
   @ApiPropertyOptional({ example: 1099.99 })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
-  @IsPositive()
+  @Min(0)
   @Type(() => Number)
   comparePrice?: number;
 
