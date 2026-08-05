@@ -75,7 +75,19 @@ export class ProductsService {
   }
 
   async create(createProductDto: CreateProductDto) {
-    const { tags, categoryId, startDate, endDate, images, imageUrl, ...data } = createProductDto;
+    const {
+      tags,
+      categoryId,
+      startDate,
+      endDate,
+      images,
+      imageUrl,
+      price,
+      comparePrice,
+      stock,
+      isUnlimited,
+      ...data
+    } = createProductDto;
 
     // Resolve or create tags
     const tagConnections = await this.resolveTagConnections(tags);
@@ -83,18 +95,31 @@ export class ProductsService {
     const primaryImageUrl = imageUrl || (images && images.length > 0 ? images[0] : undefined);
     const resolvedImages = images && images.length > 0 ? images : (primaryImageUrl ? [primaryImageUrl] : []);
 
+    const createData: Prisma.ProductCreateInput = {
+      name: data.name,
+      description: data.description,
+      price: price,
+      comparePrice: comparePrice,
+      sku: data.sku,
+      stock: stock ?? 0,
+      isUnlimited: isUnlimited ?? false,
+      stockStatus: data.stockStatus ?? 'in_stock',
+      taxIncluded: data.taxIncluded ?? true,
+      featured: data.featured ?? false,
+      color: data.color,
+      status: data.status,
+      imageUrl: primaryImageUrl,
+      images: resolvedImages,
+      startDate: startDate ? new Date(startDate) : undefined,
+      endDate: endDate ? new Date(endDate) : undefined,
+      ...(categoryId && { category: { connect: { id: categoryId } } }),
+      ...(tagConnections.length > 0 && {
+        tags: { create: tagConnections },
+      }),
+    };
+
     return this.prisma.product.create({
-      data: {
-        ...data,
-        imageUrl: primaryImageUrl,
-        images: { set: resolvedImages },
-        startDate: startDate ? new Date(startDate) : undefined,
-        endDate: endDate ? new Date(endDate) : undefined,
-        ...(categoryId && { category: { connect: { id: categoryId } } }),
-        ...(tagConnections.length > 0 && {
-          tags: { create: tagConnections },
-        }),
-      },
+      data: createData,
       include: {
         category: { select: { id: true, name: true, slug: true } },
         tags: { include: { tag: true } },
@@ -104,7 +129,19 @@ export class ProductsService {
 
   async update(id: string, updateProductDto: UpdateProductDto) {
     await this.findOne(id);
-    const { tags, categoryId, startDate, endDate, images, imageUrl, ...data } = updateProductDto;
+    const {
+      tags,
+      categoryId,
+      startDate,
+      endDate,
+      images,
+      imageUrl,
+      price,
+      comparePrice,
+      stock,
+      isUnlimited,
+      ...data
+    } = updateProductDto;
 
     // Handle tags update
     if (tags !== undefined) {
@@ -124,22 +161,35 @@ export class ProductsService {
         ? images[0]
         : undefined;
 
+    const updateData: Prisma.ProductUpdateInput = {
+      ...(data.name !== undefined && { name: data.name }),
+      ...(data.description !== undefined && { description: data.description }),
+      ...(price !== undefined && { price }),
+      ...(comparePrice !== undefined && { comparePrice }),
+      ...(data.sku !== undefined && { sku: data.sku }),
+      ...(stock !== undefined && { stock }),
+      ...(isUnlimited !== undefined && { isUnlimited }),
+      ...(data.stockStatus !== undefined && { stockStatus: data.stockStatus }),
+      ...(data.taxIncluded !== undefined && { taxIncluded: data.taxIncluded }),
+      ...(data.featured !== undefined && { featured: data.featured }),
+      ...(data.color !== undefined && { color: data.color }),
+      ...(data.status !== undefined && { status: data.status }),
+      ...(primaryImageUrl !== undefined && { imageUrl: primaryImageUrl }),
+      ...(images !== undefined && { images: { set: images } }),
+      ...(startDate !== undefined && {
+        startDate: startDate ? new Date(startDate) : null,
+      }),
+      ...(endDate !== undefined && {
+        endDate: endDate ? new Date(endDate) : null,
+      }),
+      ...(categoryId !== undefined && {
+        category: categoryId ? { connect: { id: categoryId } } : { disconnect: true },
+      }),
+    };
+
     return this.prisma.product.update({
       where: { id },
-      data: {
-        ...data,
-        ...(primaryImageUrl !== undefined && { imageUrl: primaryImageUrl }),
-        ...(images !== undefined && { images: { set: images } }),
-        ...(startDate !== undefined && {
-          startDate: startDate ? new Date(startDate) : null,
-        }),
-        ...(endDate !== undefined && {
-          endDate: endDate ? new Date(endDate) : null,
-        }),
-        ...(categoryId !== undefined && {
-          category: categoryId ? { connect: { id: categoryId } } : { disconnect: true },
-        }),
-      },
+      data: updateData,
       include: {
         category: { select: { id: true, name: true, slug: true } },
         tags: { include: { tag: true } },
