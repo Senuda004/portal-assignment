@@ -11,7 +11,14 @@ export default function TopBar({ title }: TopBarProps) {
   const pathname = usePathname();
 
   // Determine title dynamically if not explicitly provided
-  const displayTitle = title || (pathname.startsWith("/products") ? "Products" : "Dashboard");
+  const getTitle = () => {
+    if (title) return title;
+    if (pathname.startsWith("/products/add")) return "Add Product";
+    if (pathname.startsWith("/products/edit")) return "Edit Product";
+    if (pathname.startsWith("/products")) return "Products";
+    return "Dashboard";
+  };
+  const displayTitle = getTitle();
 
   return (
     // Fixed position — stays at top while the page content scrolls underneath
