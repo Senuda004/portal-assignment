@@ -8,10 +8,10 @@ A full-stack, enterprise-grade e-commerce administration portal built with **Nex
 
 | Service | Platform | URL |
 | :--- | :--- | :--- |
-| **Frontend Web App** | **Vercel** | [https://dealport-portal.vercel.app](https://dealport-portal.vercel.app) *(or your Vercel URL)* |
-| **Backend REST API** | **Render** | [https://dealport-backend.onrender.com](https://dealport-backend.onrender.com) |
+| **Frontend Web App** | **Vercel** | [https://portal-assignment-frontend.vercel.app](https://portal-assignment-frontend.vercel.app) |
+| **Backend REST API** | **Render** | [https://dealport-backend.onrender.com/](https://dealport-backend.onrender.com/) |
 | **Interactive Swagger API Docs** | **Render** | [https://dealport-backend.onrender.com/api](https://dealport-backend.onrender.com/api) |
-| **Source Code Repository** | **GitHub** | [https://github.com/Senuda004/portal-assignment](https://github.com/Senuda004/portal-assignment) |
+| **Source Code Repository** | **GitHub** | [https://github.com/Senuda004/portal-assignment.git](https://github.com/Senuda004/portal-assignment.git) |
 
 ---
 
