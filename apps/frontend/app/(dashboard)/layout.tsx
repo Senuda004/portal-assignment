@@ -15,7 +15,7 @@ export default function DashboardLayout({
       <Sidebar />
       {/* pl-[260px] matches the sidebar width so content isn't hidden behind it */}
       <div className="pl-[260px]">
-        <TopBar title="Dashboard" />
+        <TopBar />
         <main className="pt-[100px] p-6 min-h-screen">{children}</main>
       </div>
     </div>

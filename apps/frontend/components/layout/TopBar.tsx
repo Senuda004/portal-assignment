@@ -1,21 +1,24 @@
-// Fixed top navigation bar that appears across all dashboard pages.
-// The title prop is passed from the layout so each section shows its own heading.
-
 "use client";
 
+import { usePathname } from "next/navigation";
 import { Search, Bell, Settings } from "lucide-react";
 
 interface TopBarProps {
-  title: string; // Page heading rendered in the header (e.g. "Dashboard", "Products")
+  title?: string; // Optional — if not provided, automatically derived from current URL
 }
 
 export default function TopBar({ title }: TopBarProps) {
+  const pathname = usePathname();
+
+  // Determine title dynamically if not explicitly provided
+  const displayTitle = title || (pathname.startsWith("/products") ? "Products" : "Dashboard");
+
   return (
     // Fixed position — stays at top while the page content scrolls underneath
     // left-[260px] offsets it to the right of the sidebar
     <header className="fixed top-0 left-[260px] right-0 h-[96px] bg-white z-30 flex items-center px-8 justify-between shadow-none border-b border-gray-100">
       <h1 className="text-[22px] font-bold text-[#023337] tracking-[0.11px]">
-        {title}
+        {displayTitle}
       </h1>
 
       <div className="flex items-center gap-8">
