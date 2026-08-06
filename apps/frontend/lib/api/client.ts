@@ -22,11 +22,17 @@ apiClient.interceptors.request.use((config) => {
 });
 
 // Response interceptor — runs after every API response
-// If the server returns 401 (Unauthorized), clear the token and send user back to login
+// If the server returns 401 (Unauthorized) on protected routes, clear the token and send user back to login
 apiClient.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401 && typeof window !== "undefined") {
+    // Only redirect to /login if 401 occurs on protected API calls (not during login attempt itself)
+    if (
+      err.response?.status === 401 &&
+      typeof window !== "undefined" &&
+      !window.location.pathname.startsWith("/login") &&
+      !err.config?.url?.includes("/auth/login")
+    ) {
       Cookies.remove(TOKEN_KEY);
       window.location.href = "/login";
     }

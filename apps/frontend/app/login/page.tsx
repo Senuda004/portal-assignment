@@ -9,7 +9,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod"; // Connects Zod schema to react-hook-form
 import { z } from "zod";
 import { login } from "@/lib/api/auth";
-import { Eye, EyeOff, Store, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Store, Loader2, AlertCircle } from "lucide-react";
 
 // Zod schema — validates before the form submits
 const schema = z.object({
@@ -65,7 +65,7 @@ export default function LoginPage() {
               <input
                 {...register("email")} // Registers the input with react-hook-form
                 type="email"
-                placeholder="admin@dealport.com"
+                placeholder="example@dealport.com"
                 className="w-full h-12 px-3 bg-[#f9fafb] border border-[#e5e7eb] rounded-lg text-[15px] text-[#023337] placeholder:text-[#94a3b8] outline-none focus:border-[#4ea674] focus:ring-2 focus:ring-[#4ea674]/20 transition-all"
               />
               {errors.email && (
@@ -100,8 +100,9 @@ export default function LoginPage() {
 
             {/* API error shown when login fails */}
             {serverError && (
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-red-600">
-                {serverError}
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[13px] text-red-600 flex items-start gap-2 animate-in fade-in duration-200">
+                <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                <span className="leading-snug">{serverError}</span>
               </div>
             )}
 
