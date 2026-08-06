@@ -1,11 +1,14 @@
+// TypeScript interfaces for every shape of data coming from the backend API.
+// Keeping them in one file makes imports cleaner across the frontend.
+
 export type ProductStatus = "DRAFT" | "PUBLISHED";
 
 export interface Category {
   id: string;
   name: string;
-  slug: string;
+  slug: string;              // URL-friendly name (e.g. "smart-phones")
   imageUrl?: string | null;
-  _count?: { products: number };
+  _count?: { products: number }; // Included when the API returns product counts
 }
 
 export interface Tag {
@@ -13,28 +16,30 @@ export interface Tag {
   name: string;
 }
 
+// The join table shape returned when a product includes its tags
 export interface ProductTag {
   tag: Tag;
 }
 
+// Full product object returned by GET /products and GET /products/:id
 export interface Product {
   id: string;
   name: string;
   description?: string | null;
-  price: string | number;
+  price: string | number;        // Comes as a string from Prisma Decimal — parse before using in math
   comparePrice?: string | number | null;
   sku?: string | null;
   stock: number;
-  isUnlimited?: boolean;
+  isUnlimited?: boolean;         // If true, stock count is ignored — display "Unlimited" instead
   soldCount: number;
   status: ProductStatus;
-  imageUrl?: string | null;
-  images?: string[];
+  imageUrl?: string | null;      // Primary thumbnail
+  images?: string[];             // Up to 4 images stored as base64 or URLs
   color?: string | null;
-  startDate?: string | null;
+  startDate?: string | null;     // ISO date string
   endDate?: string | null;
   taxIncluded?: boolean;
-  stockStatus?: string;
+  stockStatus?: string;          // 'in_stock', 'out_of_stock', or 'pre_order'
   featured?: boolean;
   category?: Category | null;
   categoryId?: string | null;
@@ -43,6 +48,7 @@ export interface Product {
   updatedAt: string;
 }
 
+// Wraps list endpoints that return data + pagination metadata
 export interface PaginatedResponse<T> {
   data: T[];
   meta: {
@@ -53,6 +59,7 @@ export interface PaginatedResponse<T> {
   };
 }
 
+// Shape of the payload sent when creating a new product
 export interface CreateProductDto {
   name: string;
   description?: string;
@@ -74,8 +81,10 @@ export interface CreateProductDto {
   tags?: string[];
 }
 
+// For updates, every field is optional (PATCH — only send what changed)
 export interface UpdateProductDto extends Partial<CreateProductDto> {}
 
+// Query params for the product list endpoint
 export interface ProductQueryDto {
   search?: string;
   page?: number;

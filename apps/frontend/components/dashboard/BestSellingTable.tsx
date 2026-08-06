@@ -1,3 +1,6 @@
+// Shows the top 6 best-selling products sorted by soldCount descending.
+// Data comes live from the API — not hardcoded.
+
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
@@ -7,6 +10,7 @@ import { Filter, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function BestSellingTable() {
+  // Distinct queryKey from the main product list so this cache entry is separate
   const { data, isLoading, isError } = useQuery({
     queryKey: ["products", "best-selling", { sortBy: "soldCount", order: "desc", limit: 6 }],
     queryFn: () => getProducts({ limit: 6, sortBy: "soldCount", order: "desc" }),
@@ -35,6 +39,7 @@ export default function BestSellingTable() {
             </tr>
           </thead>
           <tbody>
+            {/* Skeleton rows while the request is in flight */}
             {isLoading &&
               Array.from({ length: 4 }).map((_, i) => (
                 <tr key={i} className="border-b border-gray-50">
@@ -60,6 +65,7 @@ export default function BestSellingTable() {
 
             {!isLoading &&
               products.map((p) => {
+                // A product is in stock if it has unlimited stock OR if stock count is above 0
                 const inStock = p.isUnlimited || p.stock > 0;
                 return (
                   <tr
@@ -86,6 +92,7 @@ export default function BestSellingTable() {
                     </td>
                     <td className="py-3 text-[13px] text-[#6a717f]">{p.soldCount}</td>
                     <td className="py-3">
+                      {/* Green dot + "Stock" if available, red dot + "Stock out" if not */}
                       <span
                         className={cn(
                           "flex items-center gap-1.5 text-[13px] font-medium",

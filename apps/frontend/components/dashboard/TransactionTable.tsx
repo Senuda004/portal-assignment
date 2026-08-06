@@ -1,3 +1,6 @@
+// Static transaction table shown on the dashboard.
+// Data is hardcoded (seeded) — Order Management is out of scope for this assignment.
+
 "use client";
 
 import { Filter } from "lucide-react";
@@ -10,6 +13,7 @@ const transactions = [
   { no: 5, id: "#6462", date: "01 Oct · 11:29am", status: "Paid", amount: "$265" },
 ];
 
+// Maps status strings to Tailwind background colors for the status dot
 const statusColors: Record<string, string> = {
   Paid: "bg-green-500",
   Pending: "bg-yellow-400",
@@ -48,6 +52,7 @@ export default function TransactionTable() {
                 <td className="py-3 text-[13px] font-medium text-[#0f172a]">{tx.id}</td>
                 <td className="py-3 text-[13px] text-[#6a717f]">{tx.date}</td>
                 <td className="py-3">
+                  {/* Colored dot + status label — falls back to gray if status isn't in statusColors */}
                   <span className="flex items-center gap-1.5 text-[13px] text-[#0f172a]">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${statusColors[tx.status] || "bg-gray-400"}`}

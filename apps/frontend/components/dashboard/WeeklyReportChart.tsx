@@ -1,3 +1,7 @@
+// Area chart showing weekly metrics (customers, revenue, products, stock).
+// Uses Recharts — all data is static/seeded as per the assignment scope.
+// The active metric is controlled by the tab buttons above the chart.
+
 "use client";
 
 import { useState } from "react";
@@ -13,6 +17,7 @@ import {
 import { MoreVertical } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+// Static weekly data — one entry per day with values for each metric
 const weeklyData = [
   { day: "Sun", revenue: 12000, customers: 8200, products: 1200, stock: 3200, outOfStock: 200 },
   { day: "Mon", revenue: 18000, customers: 14000, products: 2100, stock: 2900, outOfStock: 350 },
@@ -23,6 +28,7 @@ const weeklyData = [
   { day: "Sat", revenue: 28000, customers: 26000, products: 3200, stock: 2200, outOfStock: 480 },
 ];
 
+// The metric tabs at the top of the chart — clicking one changes which data key is graphed
 const metrics = [
   { key: "customers", label: "Customers", value: "52k" },
   { key: "products", label: "Total Products", value: "3.5k" },
@@ -31,12 +37,13 @@ const metrics = [
   { key: "revenue", label: "Revenue", value: "250k" },
 ];
 
+// Converts raw numbers to short labels for the Y-axis (e.g. 1000 → "1k")
 const formatYAxis = (value: number) =>
   value >= 1000 ? `${value / 1000}k` : `${value}`;
 
 export default function WeeklyReportChart() {
-  const [activeMetric, setActiveMetric] = useState("customers");
-  const [activeTab, setActiveTab] = useState<"this" | "last">("this");
+  const [activeMetric, setActiveMetric] = useState("customers"); // Which data key is shown in the chart
+  const [activeTab, setActiveTab] = useState<"this" | "last">("this"); // Week selector (UI only — same data)
 
   return (
     <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
@@ -44,6 +51,7 @@ export default function WeeklyReportChart() {
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-[16px] font-bold text-[#23272e]">Report for this week</h2>
         <div className="flex items-center gap-3">
+          {/* This week / Last week toggle */}
           <div className="flex gap-1 bg-gray-100 rounded-lg p-1">
             <button
               onClick={() => setActiveTab("this")}
@@ -74,7 +82,7 @@ export default function WeeklyReportChart() {
         </div>
       </div>
 
-      {/* Metric tabs */}
+      {/* Metric tabs — each tab changes which dataKey the Area chart uses */}
       <div className="flex gap-6 mb-6 border-b border-gray-100">
         {metrics.map((m) => (
           <button
@@ -105,6 +113,7 @@ export default function WeeklyReportChart() {
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={weeklyData} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
             <defs>
+              {/* SVG gradient fill — fades from semi-transparent green at the top to invisible at the bottom */}
               <linearGradient id="emeraldGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="#4ea674" stopOpacity={0.25} />
                 <stop offset="95%" stopColor="#4ea674" stopOpacity={0} />
@@ -136,6 +145,7 @@ export default function WeeklyReportChart() {
               formatter={(value: number) => [formatYAxis(value), activeMetric]}
               labelStyle={{ color: "white", fontWeight: "bold" }}
             />
+            {/* dataKey is dynamic — changes to whichever metric the user selected */}
             <Area
               type="monotone"
               dataKey={activeMetric}

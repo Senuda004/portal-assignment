@@ -1,3 +1,6 @@
+// Dashboard panel that shows top categories and a few recent products with a quick "Add" shortcut.
+// Shows skeleton placeholders while the API data loads.
+
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
@@ -18,6 +21,7 @@ export default function AddNewProductPanel() {
     queryFn: () => getProducts({ limit: 3, status: "PUBLISHED" }),
   });
 
+  // Slice to show max 3 categories in this panel
   const categories = categoryData?.slice(0, 3) || [];
   const products = productData?.data || [];
 
@@ -34,10 +38,11 @@ export default function AddNewProductPanel() {
         </Link>
       </div>
 
-      {/* Categories */}
+      {/* Categories section */}
       <div className="mb-4">
         <p className="text-[12px] font-bold text-[#023337] mb-3 uppercase tracking-wide">Categories</p>
         <div className="flex flex-col gap-2">
+          {/* Show skeleton rows if category data hasn't loaded yet */}
           {categories.length === 0
             ? Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} className="flex items-center gap-3 py-2 border-b border-gray-50">
@@ -69,7 +74,7 @@ export default function AddNewProductPanel() {
         </div>
       </div>
 
-      {/* Quick-add products */}
+      {/* Quick-add products section — shows 3 recent published products with an Add button */}
       <div>
         <p className="text-[12px] font-bold text-[#023337] mb-3 uppercase tracking-wide">Product</p>
         <div className="flex flex-col gap-3">
@@ -91,6 +96,7 @@ export default function AddNewProductPanel() {
                 <p className="text-[13px] font-medium text-[#0f172a] truncate">{p.name}</p>
                 <p className="text-[12px] text-[#94a3b8]">{formatCurrency(p.price)}</p>
               </div>
+              {/* Add button links to the add product form (not product-specific pre-fill) */}
               <Link href="/products/add">
                 <button className="flex items-center gap-1 text-[12px] text-[#4ea674] border border-[#4ea674] px-2 py-1 rounded-md hover:bg-[#f0fdf4] transition-colors shrink-0">
                   <Plus className="w-3 h-3" />

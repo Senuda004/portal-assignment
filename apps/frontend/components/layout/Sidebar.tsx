@@ -1,7 +1,11 @@
+// Fixed sidebar navigation for the entire dashboard.
+// Reads the current URL path to highlight the active menu item.
+// Only Dashboard, Add Products, and Product List have real routes — others link to '#' (out of scope).
+
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname } from "next/navigation"; // Hook that gives the current URL path
 import {
   LayoutDashboard,
   PlusCircle,
@@ -23,6 +27,7 @@ import {
 import { cn } from "@/lib/utils";
 import { logout } from "@/lib/api/auth";
 
+// Navigation items are defined as data arrays so they can be rendered in a loop
 const mainMenuItems = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Order Management", href: "#", icon: ShoppingCart },
@@ -45,6 +50,7 @@ const adminMenuItems = [
   { label: "Control Authority", href: "#", icon: Settings },
 ];
 
+// Renders a single nav link with active state styling
 function NavItem({
   item,
   isActive,
@@ -78,9 +84,11 @@ function SectionLabel({ label }: { label: string }) {
 export default function Sidebar() {
   const pathname = usePathname();
 
+  // Determines which nav item to highlight based on the current URL
   const isActive = (href: string) => {
     if (href === "/dashboard") return pathname === "/dashboard";
     if (href === "/products") return pathname === "/products";
+    // The edit page is treated as part of the "Add Products" section
     if (href === "/products/add") return pathname === "/products/add" || pathname.startsWith("/products/edit");
     return false;
   };
@@ -120,13 +128,14 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      {/* Spacer */}
+      {/* Spacer — pushes the user footer to the bottom */}
       <div className="flex-1" />
 
       {/* User footer */}
       <div className="px-2 py-4 flex flex-col gap-3 shrink-0">
         <div className="flex items-center justify-between px-4 py-3 rounded-lg bg-white">
           <div className="flex items-center gap-3">
+            {/* Avatar initials */}
             <div className="w-10 h-10 rounded-full bg-[#4ea674] flex items-center justify-center text-white font-bold text-sm shrink-0">
               DA
             </div>
@@ -137,6 +146,7 @@ export default function Sidebar() {
               </p>
             </div>
           </div>
+          {/* Clicking logout removes the JWT cookie and redirects to /login */}
           <button
             onClick={logout}
             className="text-[#6a717f] hover:text-red-500 transition-colors"

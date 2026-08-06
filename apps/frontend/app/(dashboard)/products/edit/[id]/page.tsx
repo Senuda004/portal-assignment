@@ -1,3 +1,6 @@
+// Edit Product page — fetches the product by ID from the URL, then passes it to
+// the shared form component as existingProduct to pre-fill all fields.
+
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
@@ -9,7 +12,7 @@ import { Loader2, AlertTriangle, ArrowLeft } from "lucide-react";
 export default function EditProductPage() {
   const params = useParams();
   const router = useRouter();
-  const id = params?.id as string;
+  const id = params?.id as string; // Extracted from the /products/edit/[id] dynamic route
 
   const {
     data: product,
@@ -19,9 +22,10 @@ export default function EditProductPage() {
   } = useQuery({
     queryKey: ["product", id],
     queryFn: () => getProduct(id),
-    enabled: !!id,
+    enabled: !!id, // Only runs the query once the ID is available (avoids a query with undefined)
   });
 
+  // Show a spinner while the product data is being fetched
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center py-32 text-[#6a717f] gap-3">
@@ -31,6 +35,7 @@ export default function EditProductPage() {
     );
   }
 
+  // Show an error card if the product wasn't found (e.g. deleted, wrong ID)
   if (isError || !product) {
     return (
       <div className="flex flex-col items-center justify-center py-32 text-[#6a717f] gap-4 bg-white rounded-xl border border-gray-100 p-8">
@@ -40,6 +45,7 @@ export default function EditProductPage() {
         <div className="text-center">
           <h3 className="text-[18px] font-bold text-[#023337] mb-1">Product Not Found</h3>
           <p className="text-[14px] text-[#94a3b8]">
+            {/* Show the backend's error message if available, otherwise a generic one */}
             {(error as any)?.response?.data?.message || "The product you are trying to edit could not be found."}
           </p>
         </div>
@@ -54,5 +60,6 @@ export default function EditProductPage() {
     );
   }
 
+  // Pass the fetched product to the form — it uses this to pre-fill all fields and switch to update mode
   return <ProductFormPage existingProduct={product} />;
 }

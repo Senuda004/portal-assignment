@@ -1,20 +1,25 @@
+// Fixed top navigation bar that appears across all dashboard pages.
+// The title prop is passed from the layout so each section shows its own heading.
+
 "use client";
 
 import { Search, Bell, Settings } from "lucide-react";
 
 interface TopBarProps {
-  title: string;
+  title: string; // Page heading rendered in the header (e.g. "Dashboard", "Products")
 }
 
 export default function TopBar({ title }: TopBarProps) {
   return (
+    // Fixed position — stays at top while the page content scrolls underneath
+    // left-[260px] offsets it to the right of the sidebar
     <header className="fixed top-0 left-[260px] right-0 h-[96px] bg-white z-30 flex items-center px-8 justify-between shadow-none border-b border-gray-100">
       <h1 className="text-[22px] font-bold text-[#023337] tracking-[0.11px]">
         {title}
       </h1>
 
       <div className="flex items-center gap-8">
-        {/* Search */}
+        {/* Global search bar — UI only, no search logic implemented */}
         <div className="flex items-center gap-2 bg-[#f9fafb] rounded-[30px] px-4 py-2 w-[407px]">
           <input
             type="text"
@@ -28,14 +33,14 @@ export default function TopBar({ title }: TopBarProps) {
         <div className="flex items-center gap-5">
           <Bell className="w-6 h-6 text-gray-600 cursor-pointer hover:text-[#4ea674] transition-colors" />
 
-          {/* Theme toggle */}
+          {/* Theme toggle — UI only, no dark mode functionality */}
           <div className="bg-[#eaf8e7] flex items-center p-1 rounded-full w-14">
             <div className="bg-white rounded-full p-1.5 shadow-sm">
               <Settings className="w-3 h-3 text-gray-600" />
             </div>
           </div>
 
-          {/* Avatar */}
+          {/* User avatar — shows initials, no dropdown implemented */}
           <div className="w-10 h-10 rounded-full bg-[#4ea674] flex items-center justify-center text-white font-bold text-sm cursor-pointer">
             DA
           </div>

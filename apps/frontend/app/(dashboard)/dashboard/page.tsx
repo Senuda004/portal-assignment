@@ -1,3 +1,6 @@
+// Dashboard page — assembles the 4-row grid layout from independent widget components.
+// All widgets are self-contained and fetch their own data via React Query.
+
 import { StatCard } from "@/components/dashboard/StatCard";
 import WeeklyReportChart from "@/components/dashboard/WeeklyReportChart";
 import SalesByCountryWidget from "@/components/dashboard/SalesByCountryWidget";
@@ -28,7 +31,7 @@ export default function DashboardPage() {
           badgeUp={false}
           previousLabel="Previous 7days (7.6k)"
         />
-        {/* Pending & Canceled split card */}
+        {/* This card has a split layout, so it renders its own markup via StatCard's children prop */}
         <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 flex flex-col gap-3">
           <div className="flex items-start justify-between">
             <div>
@@ -65,6 +68,7 @@ export default function DashboardPage() {
       </div>
 
       {/* ── Row 2: Chart + Sales by Country ───────────────── */}
+      {/* grid-cols-[1fr_380px] gives the chart more space and the side widget a fixed width */}
       <div className="grid grid-cols-[1fr_380px] gap-5">
         <WeeklyReportChart />
         <SalesByCountryWidget />

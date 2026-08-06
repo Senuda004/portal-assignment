@@ -1,19 +1,24 @@
+// Shows a mini sparkline of users online + a breakdown of sales by country.
+// All data is static/seeded — matches the Figma design.
+
 "use client";
 
 import { MoreVertical, TrendingUp, TrendingDown } from "lucide-react";
 
+// Static country data with sales values and trend percentages
 const countries = [
   { name: "US", flag: "🇺🇸", value: "30k", pct: 75, up: true, change: "25.8%" },
   { name: "Brazil", flag: "🇧🇷", value: "30k", pct: 75, up: false, change: "15.8%" },
   { name: "Australia", flag: "🇦🇺", value: "25k", pct: 62, up: true, change: "35.8%" },
 ];
 
+// Heights of each bar in the sparkline (arbitrary values for visual effect)
 const barData = [4, 6, 5, 8, 7, 9, 6, 8, 10, 7, 9, 11, 8, 10, 12, 9, 11, 8, 10, 7];
 
 export default function SalesByCountryWidget() {
   return (
     <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 flex flex-col gap-4 h-full">
-      {/* Users online */}
+      {/* Users online section */}
       <div>
         <div className="flex items-center justify-between mb-1">
           <p className="text-[12px] text-[#94a3b8]">Users in last 30 minutes</p>
@@ -23,14 +28,15 @@ export default function SalesByCountryWidget() {
         </div>
         <p className="text-[32px] font-bold text-[#0f172a]">21.5K</p>
         <p className="text-[11px] text-[#94a3b8] mb-3">Users per minute</p>
-        {/* Sparkline bars */}
+
+        {/* Sparkline — last 5 bars are highlighted green to show recent activity */}
         <div className="flex items-end gap-[3px] h-12">
           {barData.map((h, i) => (
             <div
               key={i}
               className="flex-1 rounded-t-sm transition-all"
               style={{
-                height: `${(h / 12) * 100}%`,
+                height: `${(h / 12) * 100}%`, // Normalize to % of max bar height
                 backgroundColor: i >= barData.length - 5 ? "#4ea674" : "#dcfce7",
               }}
             />
@@ -53,6 +59,7 @@ export default function SalesByCountryWidget() {
                   <span className="text-[13px] font-medium text-[#0f172a]">{c.name}</span>
                   <span className="text-[12px] text-[#6a717f]">{c.value}</span>
                 </div>
+                {/* Progress bar — width is a percentage of the best-selling country */}
                 <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-[#4ea674] rounded-full transition-all"
@@ -60,6 +67,7 @@ export default function SalesByCountryWidget() {
                   />
                 </div>
               </div>
+              {/* Trend arrow — green for up, red for down */}
               <span
                 className={`text-[12px] font-medium shrink-0 ${
                   c.up ? "text-green-500" : "text-red-500"

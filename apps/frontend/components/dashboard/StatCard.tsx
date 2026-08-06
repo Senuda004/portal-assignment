@@ -1,3 +1,6 @@
+// Reusable stat card for the dashboard — shows a metric number, a trend badge,
+// and an optional comparison label. Accepts `children` for custom content inside the card.
+
 import { MoreVertical, TrendingUp, TrendingDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -5,10 +8,10 @@ interface StatCardProps {
   title: string;
   subtitle: string;
   value: string;
-  badge?: string;
-  badgeUp?: boolean;
-  previousLabel?: string;
-  children?: React.ReactNode;
+  badge?: string;          // Percentage or number shown in the trend badge (e.g. "10.4%")
+  badgeUp?: boolean;       // true = green upward arrow, false = red downward arrow
+  previousLabel?: string;  // Comparison text shown below the value (e.g. "Previous 7days ($235)")
+  children?: React.ReactNode; // If provided, replaces the default value + badge content
 }
 
 export function StatCard({
@@ -32,6 +35,7 @@ export function StatCard({
         </button>
       </div>
 
+      {/* If children are passed (e.g. a split layout), render them instead of the default value block */}
       {children ? (
         children
       ) : (

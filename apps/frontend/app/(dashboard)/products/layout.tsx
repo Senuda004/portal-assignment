@@ -1,3 +1,6 @@
+// Shared layout for all /products/* pages — applies the sidebar and top bar.
+// Separate from the dashboard layout so the TopBar title says "Products".
+
 import Sidebar from "@/components/layout/Sidebar";
 import TopBar from "@/components/layout/TopBar";
 
