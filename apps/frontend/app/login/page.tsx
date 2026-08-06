@@ -36,7 +36,7 @@ export default function LoginPage() {
       localStorage.setItem("dealport_user", JSON.stringify(res.user)); // Saved for display in sidebar
       router.push("/dashboard");
     } catch {
-      setServerError("Invalid email or password. Try: admin@dealport.com / Admin@123");
+      setServerError("Invalid email or password. Please check your credentials and try again.");
     }
   };
 
@@ -45,7 +45,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="flex items-center justify-center gap-2 mb-8">
-          <span className="text-[32px] font-bold text-[#023337] tracking-tight">DEAL</span>
+          <span className="text-[32px] font-bold text-[#023337] tracking-tight">DEALP</span>
           <Store className="w-8 h-8 text-[#4ea674]" />
           <span className="text-[32px] font-bold text-[#023337] tracking-tight">RT</span>
         </div>
@@ -104,12 +104,6 @@ export default function LoginPage() {
                 {serverError}
               </div>
             )}
-
-            {/* Pre-filled seed credentials hint for reviewers */}
-            <div className="bg-[#f0fdf4] border border-[#dcfce7] rounded-lg p-3">
-              <p className="text-[12px] text-[#16a34a] font-medium">Seed credentials:</p>
-              <p className="text-[12px] text-[#16a34a]">admin@dealport.com / Admin@123</p>
-            </div>
 
             <button
               type="submit"
