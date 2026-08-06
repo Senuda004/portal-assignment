@@ -1,5 +1,5 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
+// Defines every table in the PostgreSQL database.
+// Prisma reads this file to generate the TypeScript client and run migrations.
 
 generator client {
   provider = "prisma-client-js"
@@ -7,70 +7,73 @@ generator client {
 
 datasource db {
   provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  url       = env("DATABASE_URL")      // Pooled connection used for queries (Supabase pooler)
+  directUrl = env("DIRECT_URL")        // Direct connection used for migrations
 }
 
 model User {
-  id        String   @id @default(cuid())
+  id        String   @id @default(cuid()) // cuid() generates a unique collision-resistant ID
   email     String   @unique
-  password  String
+  password  String                        // Stored as a bcrypt hash, never plain text
   name      String
   role      String   @default("ADMIN")
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @updatedAt           // Automatically set to current time on every update
 }
 
 model Category {
   id        String    @id @default(cuid())
   name      String    @unique
-  slug      String    @unique
-  imageUrl  String?
-  products  Product[]
+  slug      String    @unique             // URL-friendly version of the name (e.g. "smart-phones")
+  imageUrl  String?                       // ? means nullable — the field is optional
+  products  Product[]                     // One category can have many products (one-to-many relation)
   createdAt DateTime  @default(now())
 }
 
 model Tag {
   id       String       @id @default(cuid())
   name     String       @unique
-  products ProductTag[]
+  products ProductTag[] // A tag can be linked to many products through the ProductTag join table
 }
 
 model Product {
   id           String        @id @default(cuid())
   name         String
-  description  String?       @db.Text
-  price        Decimal       @db.Decimal(10, 2)
-  comparePrice Decimal?      @db.Decimal(10, 2)
-  sku          String?       @unique
+  description  String?       @db.Text      // @db.Text removes the 191-char limit for long descriptions
+  price        Decimal       @db.Decimal(10, 2) // Precise decimal — avoids floating point issues with money
+  comparePrice Decimal?      @db.Decimal(10, 2) // The "original" price before discount
+  sku          String?       @unique        // Stock Keeping Unit — must be unique if provided
   stock        Int           @default(0)
-  isUnlimited  Boolean       @default(false)
+  isUnlimited  Boolean       @default(false) // When true, the product doesn't have a stock limit
   soldCount    Int           @default(0)
   status       ProductStatus @default(DRAFT)
-  imageUrl     String?       @db.Text
-  images       String[]      @default([])
+  imageUrl     String?       @db.Text       // Primary image (shown in thumbnails)
+  images       String[]      @default([])   // Up to 4 images stored as base64 or URLs
   color        String?
-  startDate    DateTime?
-  endDate      DateTime?
+  startDate    DateTime?                    // Expiration start — must not be in the past
+  endDate      DateTime?                    // Expiration end — must be >= startDate
   taxIncluded  Boolean       @default(true)
-  stockStatus  String        @default("in_stock")
+  stockStatus  String        @default("in_stock") // 'in_stock', 'out_of_stock', or 'pre_order'
   featured     Boolean       @default(false)
   category     Category?     @relation(fields: [categoryId], references: [id])
-  categoryId   String?
+  categoryId   String?       // Foreign key — links to the Category table
   tags         ProductTag[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 }
 
+// Join table between Product and Tag (many-to-many relationship)
+// A product can have many tags; a tag can belong to many products
 model ProductTag {
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   productId String
   tag       Tag     @relation(fields: [tagId], references: [id])
   tagId     String
 
-  @@id([productId, tagId])
+  @@id([productId, tagId]) // Composite primary key — prevents duplicate product-tag pairs
 }
 
+// Enum stored in the DB as a string — only these two values are valid for product status
 enum ProductStatus {
   DRAFT
   PUBLISHED

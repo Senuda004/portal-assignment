@@ -1,14 +1,18 @@
+// Axios instance shared by all frontend API calls.
+// Handles token injection and auto-redirect on session expiry in one place.
+
 import axios from "axios";
 import Cookies from "js-cookie";
 
-const TOKEN_KEY = "dealport_token";
+const TOKEN_KEY = "dealport_token"; // The cookie name used to store the JWT
 
 const apiClient = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001",
   headers: { "Content-Type": "application/json" },
 });
 
-// Attach Bearer token on every request
+// Request interceptor — runs before every API call
+// Reads the token from the cookie and attaches it as a Bearer token in the header
 apiClient.interceptors.request.use((config) => {
   const token = Cookies.get(TOKEN_KEY);
   if (token) {
@@ -17,7 +21,8 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-// Redirect to login on 401
+// Response interceptor — runs after every API response
+// If the server returns 401 (Unauthorized), clear the token and send user back to login
 apiClient.interceptors.response.use(
   (res) => res,
   (err) => {

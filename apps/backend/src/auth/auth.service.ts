@@ -1,3 +1,6 @@
+// Handles user login by checking credentials and returning a JWT.
+// No public registration — users are pre-seeded into the database.
+
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
@@ -16,15 +19,19 @@ export class AuthService {
       where: { email: loginDto.email },
     });
 
+    // Return the same generic error for both "user not found" and "wrong password"
+    // so attackers can't tell which one failed
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
+    // bcrypt.compare hashes the plain-text password and checks it against the stored hash
     const isPasswordValid = await bcrypt.compare(loginDto.password, user.password);
     if (!isPasswordValid) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
+    // The payload is what gets encoded inside the JWT — the JWT strategy reads 'sub' as the user ID
     const payload = { sub: user.id, email: user.email, role: user.role };
     const access_token = await this.jwtService.signAsync(payload);
 

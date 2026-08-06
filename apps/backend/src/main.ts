@@ -1,3 +1,6 @@
+// Entry point of the NestJS app.
+// Sets up global middleware, validation, CORS, and Swagger docs before starting the server.
+
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -10,7 +13,10 @@ async function bootstrap() {
   app.use(require('express').json({ limit: '10mb' }));
   app.use(require('express').urlencoded({ limit: '10mb', extended: true }));
 
-  // Global validation pipe
+  // ValidationPipe automatically validates every incoming request body against its DTO.
+  // whitelist: strips any extra fields not declared in the DTO
+  // forbidNonWhitelisted: throws an error if extra fields are sent
+  // transform: converts types (e.g. string "5" → number 5)
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -25,18 +31,18 @@ async function bootstrap() {
       process.env.FRONTEND_URL || 'http://localhost:3000',
       'https://portal-assignment.vercel.app',
     ],
-    credentials: true,
+    credentials: true, // Allows cookies and auth headers to be sent cross-origin
   });
 
-  // Swagger
+  // Swagger — auto-generates interactive API docs from decorators like @ApiProperty
   const config = new DocumentBuilder()
     .setTitle('DEALPORT Admin API')
     .setDescription('NestJS REST API for the DEALPORT Admin Dashboard')
     .setVersion('1.0')
-    .addBearerAuth()
+    .addBearerAuth() // Adds the "Authorize" button in Swagger UI for JWT
     .build();
   const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document);
+  SwaggerModule.setup('api', app, document); // Docs are available at /api
 
   const port = process.env.PORT || 3001;
   await app.listen(port);

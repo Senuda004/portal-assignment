@@ -1,3 +1,6 @@
+// Contains all the database logic for products.
+// The controller calls these methods — the service is the only place that touches the DB.
+
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductDto } from './dto/create-product.dto';
@@ -20,19 +23,23 @@ export class ProductsService {
       order = 'desc',
     } = query;
 
+    // Calculate how many records to skip for the current page
     const skip = (page - 1) * limit;
 
+    // Build the WHERE clause dynamically — only add a condition if the filter was provided
     const where: Prisma.ProductWhereInput = {
       ...(search && {
-        name: { contains: search, mode: 'insensitive' },
+        name: { contains: search, mode: 'insensitive' }, // case-insensitive search
       }),
       ...(categoryId && { categoryId }),
       ...(status && { status }),
     };
 
+    // Whitelist allowed sort fields to prevent arbitrary column injection
     const validSortFields = ['soldCount', 'createdAt', 'price', 'name', 'stock'];
     const orderByField = validSortFields.includes(sortBy) ? sortBy : 'createdAt';
 
+    // Run the data fetch and total count in parallel to save time
     const [data, total] = await Promise.all([
       this.prisma.product.findMany({
         where,
@@ -67,6 +74,7 @@ export class ProductsService {
       },
     });
 
+    // Throw a 404 if no product matches the given ID
     if (!product) {
       throw new NotFoundException(`Product with ID "${id}" not found`);
     }
@@ -75,51 +83,26 @@ export class ProductsService {
   }
 
   async create(createProductDto: CreateProductDto) {
-    const {
-      tags,
-      categoryId,
-      startDate,
-      endDate,
-      images,
-      imageUrl,
-      price,
-      comparePrice,
-      stock,
-      isUnlimited,
-      ...data
-    } = createProductDto;
+    // Pull out the relational fields that need special handling before spreading the rest
+    const { tags, categoryId, startDate, endDate, images, imageUrl, ...data } = createProductDto;
 
-    // Resolve or create tags
     const tagConnections = await this.resolveTagConnections(tags);
 
+    // Use imageUrl if provided, otherwise fall back to the first image in the array
     const primaryImageUrl = imageUrl || (images && images.length > 0 ? images[0] : undefined);
-    const resolvedImages = images && images.length > 0 ? images : (primaryImageUrl ? [primaryImageUrl] : []);
-
-    const createData: Prisma.ProductCreateInput = {
-      name: data.name,
-      description: data.description,
-      price: price,
-      comparePrice: comparePrice,
-      sku: data.sku,
-      stock: stock ?? 0,
-      isUnlimited: isUnlimited ?? false,
-      stockStatus: data.stockStatus ?? 'in_stock',
-      taxIncluded: data.taxIncluded ?? true,
-      featured: data.featured ?? false,
-      color: data.color,
-      status: data.status,
-      imageUrl: primaryImageUrl,
-      images: resolvedImages,
-      startDate: startDate ? new Date(startDate) : undefined,
-      endDate: endDate ? new Date(endDate) : undefined,
-      ...(categoryId && { category: { connect: { id: categoryId } } }),
-      ...(tagConnections.length > 0 && {
-        tags: { create: tagConnections },
-      }),
-    };
 
     return this.prisma.product.create({
-      data: createData,
+      data: {
+        ...data,
+        imageUrl: primaryImageUrl,
+        images: images || (primaryImageUrl ? [primaryImageUrl] : []),
+        startDate: startDate ? new Date(startDate) : undefined, // Convert date string to Date object
+        endDate: endDate ? new Date(endDate) : undefined,
+        ...(categoryId && { category: { connect: { id: categoryId } } }), // Link to existing Category
+        ...(tagConnections.length > 0 && {
+          tags: { create: tagConnections }, // Create ProductTag join records
+        }),
+      },
       include: {
         category: { select: { id: true, name: true, slug: true } },
         tags: { include: { tag: true } },
@@ -128,23 +111,11 @@ export class ProductsService {
   }
 
   async update(id: string, updateProductDto: UpdateProductDto) {
-    await this.findOne(id);
-    const {
-      tags,
-      categoryId,
-      startDate,
-      endDate,
-      images,
-      imageUrl,
-      price,
-      comparePrice,
-      stock,
-      isUnlimited,
-      ...data
-    } = updateProductDto;
+    await this.findOne(id); // Throws 404 early if the product doesn't exist
+    const { tags, categoryId, startDate, endDate, images, imageUrl, ...data } = updateProductDto;
 
-    // Handle tags update
     if (tags !== undefined) {
+      // Delete all existing tag links first, then recreate with the new set
       await this.prisma.productTag.deleteMany({ where: { productId: id } });
       const tagConnections = await this.resolveTagConnections(tags);
       if (tagConnections.length > 0) {
@@ -154,6 +125,7 @@ export class ProductsService {
       }
     }
 
+    // Determine the primary image: explicit imageUrl takes priority, otherwise use first from array
     const primaryImageUrl =
       imageUrl !== undefined
         ? imageUrl
@@ -161,35 +133,23 @@ export class ProductsService {
         ? images[0]
         : undefined;
 
-    const updateData: Prisma.ProductUpdateInput = {
-      ...(data.name !== undefined && { name: data.name }),
-      ...(data.description !== undefined && { description: data.description }),
-      ...(price !== undefined && { price }),
-      ...(comparePrice !== undefined && { comparePrice }),
-      ...(data.sku !== undefined && { sku: data.sku }),
-      ...(stock !== undefined && { stock }),
-      ...(isUnlimited !== undefined && { isUnlimited }),
-      ...(data.stockStatus !== undefined && { stockStatus: data.stockStatus }),
-      ...(data.taxIncluded !== undefined && { taxIncluded: data.taxIncluded }),
-      ...(data.featured !== undefined && { featured: data.featured }),
-      ...(data.color !== undefined && { color: data.color }),
-      ...(data.status !== undefined && { status: data.status }),
-      ...(primaryImageUrl !== undefined && { imageUrl: primaryImageUrl }),
-      ...(images !== undefined && { images: { set: images } }),
-      ...(startDate !== undefined && {
-        startDate: startDate ? new Date(startDate) : null,
-      }),
-      ...(endDate !== undefined && {
-        endDate: endDate ? new Date(endDate) : null,
-      }),
-      ...(categoryId !== undefined && {
-        category: categoryId ? { connect: { id: categoryId } } : { disconnect: true },
-      }),
-    };
-
     return this.prisma.product.update({
       where: { id },
-      data: updateData,
+      data: {
+        ...data,
+        ...(primaryImageUrl !== undefined && { imageUrl: primaryImageUrl }),
+        ...(images !== undefined && { images }),
+        ...(startDate !== undefined && {
+          startDate: startDate ? new Date(startDate) : null, // null clears the date
+        }),
+        ...(endDate !== undefined && {
+          endDate: endDate ? new Date(endDate) : null,
+        }),
+        ...(categoryId !== undefined && {
+          // If categoryId is an empty string, disconnect the category; otherwise connect the new one
+          category: categoryId ? { connect: { id: categoryId } } : { disconnect: true },
+        }),
+      },
       include: {
         category: { select: { id: true, name: true, slug: true } },
         tags: { include: { tag: true } },
@@ -198,10 +158,12 @@ export class ProductsService {
   }
 
   async remove(id: string) {
-    await this.findOne(id);
+    await this.findOne(id); // Throws 404 if not found before attempting delete
     return this.prisma.product.delete({ where: { id } });
   }
 
+  // Looks up each tag by name; creates it in the Tag table if it doesn't exist yet.
+  // Returns the connection objects that Prisma uses to link a tag to a product.
   private async resolveTagConnections(tags?: string[]) {
     if (!tags || tags.length === 0) return [];
 
@@ -210,6 +172,7 @@ export class ProductsService {
       const trimmed = tagName.trim();
       if (!trimmed) continue;
 
+      // upsert = insert if not found, skip update if already exists
       const tag = await this.prisma.tag.upsert({
         where: { name: trimmed },
         create: { name: trimmed },

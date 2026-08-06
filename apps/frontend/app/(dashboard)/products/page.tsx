@@ -1,3 +1,7 @@
+// Product List page — fetches products from the API and renders them in a paginated table.
+// Supports search (with debounce), category filter, and status filter.
+// Also handles the delete confirmation flow.
+
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
@@ -13,11 +17,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+// Tailwind class map for the status badge — keyed by ProductStatus enum value
 const STATUS_COLORS: Record<ProductStatus, string> = {
   PUBLISHED: "bg-green-100 text-green-700",
   DRAFT: "bg-gray-100 text-gray-600",
 };
 
+// Modal rendered on top of the page when the user clicks the delete icon
 function DeleteModal({
   productName,
   onConfirm,
@@ -72,14 +78,17 @@ export default function ProductListPage() {
   const [categoryId, setCategoryId] = useState("");
   const [status, setStatus] = useState<ProductStatus | "">("");
   const [page, setPage] = useState(1);
+  // Stores the product to delete — null means the modal is closed
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
 
-  // Debounce search
+  // Debounce the search input — waits 400ms after the user stops typing before fetching
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 400);
-    return () => clearTimeout(t);
+    return () => clearTimeout(t); // Clears the timer if the user types again before 400ms
   }, [search]);
 
+  // React Query caches this request. The queryKey array acts as the cache key —
+  // any change to page, search, categoryId, or status triggers a new fetch.
   const { data, isLoading, isError } = useQuery({
     queryKey: ["products", { page, search: debouncedSearch, categoryId, status }],
     queryFn: () =>
@@ -100,8 +109,9 @@ export default function ProductListPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteProduct(id),
     onSuccess: () => {
+      // Invalidate the products cache so the list refreshes automatically after delete
       queryClient.invalidateQueries({ queryKey: ["products"] });
-      setDeleteTarget(null);
+      setDeleteTarget(null); // Close the modal
     },
   });
 
@@ -134,7 +144,7 @@ export default function ProductListPage() {
           <input
             type="text"
             value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }} // Reset to page 1 when search changes
             placeholder="Search products..."
             className="bg-transparent text-[14px] text-[#0f172a] placeholder:text-gray-400 outline-none flex-1"
           />
@@ -186,6 +196,7 @@ export default function ProductListPage() {
               </tr>
             </thead>
             <tbody>
+              {/* Skeleton rows shown while data is loading */}
               {isLoading &&
                 Array.from({ length: 8 }).map((_, i) => (
                   <tr key={i} className="border-b border-gray-50">
@@ -239,6 +250,7 @@ export default function ProductListPage() {
                           )}
                         </div>
                         <div className="min-w-0">
+                          {/* Clicking the product name navigates to the edit page */}
                           <Link href={`/products/edit/${p.id}`} className="hover:underline">
                             <p className="text-[13px] font-medium text-[#0f172a] truncate max-w-[180px] hover:text-[#4ea674] transition-colors">
                               {p.name}
@@ -255,6 +267,7 @@ export default function ProductListPage() {
                       {formatCurrency(p.price)}
                     </td>
                     <td className="px-4 py-4 text-[13px]">
+                      {/* Show 'Unlimited' badge if isUnlimited is true, otherwise show the count in red if 0 */}
                       {p.isUnlimited ? (
                         <span className="inline-flex items-center text-[12px] font-semibold text-[#023337] bg-[#e9f9e6] px-2.5 py-0.5 rounded-full">
                           Unlimited
@@ -298,7 +311,7 @@ export default function ProductListPage() {
           </table>
         </div>
 
-        {/* Pagination */}
+        {/* Pagination — only shown when there's more than one page */}
         {meta && meta.totalPages > 1 && (
           <div className="flex items-center justify-between px-5 py-4 border-t border-gray-100 bg-white">
             <p className="text-[13px] text-[#94a3b8]">
@@ -313,6 +326,7 @@ export default function ProductListPage() {
                 <ChevronLeft className="w-4 h-4 text-[#6a717f]" />
               </button>
 
+              {/* Render up to 5 page number buttons */}
               {Array.from({ length: Math.min(meta.totalPages, 5) }, (_, i) => {
                 const p = i + 1;
                 return (
@@ -343,7 +357,7 @@ export default function ProductListPage() {
         )}
       </div>
 
-      {/* Delete modal */}
+      {/* Delete confirmation modal — only rendered when a delete target is set */}
       {deleteTarget && (
         <DeleteModal
           productName={deleteTarget.name}
